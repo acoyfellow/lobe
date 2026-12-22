@@ -1,0 +1,13 @@
+{
+  "name": "lobe",
+  "owner": "acoyfellow",
+  "visibility": "public",
+  "runtime": "cloudflare-worker",
+  "description": "Stackable .lobe v2 binary adapter cartridges on one frozen 19-DO LFM2-1.2B spine + 1.367 us/tok drift critic + Streamable HTTP MCP server.",
+  "homepage": "https://lobe.customer0.dev",
+  "repository": "https://github.com/acoyfellow/lobe",
+  "cloneUrl": "https://spore.customer0.dev/acoyfellow/lobe.git",
+  "mcp": "https://lobe.customer0.dev/mcp",
+  "entrypoint": "src/worker.mjs",
+  "tags": ["lobe", "soma", "spore", "mcp", "durable-objects", "wasm-simd", "lfm2", "jepa-critic"]
+}

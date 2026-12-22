@@ -1,0 +1,13 @@
+{
+  "name": "@acoyfellow/lobe",
+  "version": "2.0.0",
+  "type": "module",
+  "description": "Stackable .lobe binary adapter cartridges on one frozen 19-DO LFM2-1.2B Cloudflare Durable Object spine + <1 ms Logit-Surprise / JEPA critic + MCP server",
+  "main": "src/lobe.mjs",
+  "bin": {
+    "lobe": "bin/lobe.mjs"
+  },
+  "homepage": "https://lobe.customer0.dev",
+  "repository": "https://github.com/acoyfellow/lobe",
+  "license": "MIT"
+}
