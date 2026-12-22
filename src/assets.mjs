@@ -12,9 +12,9 @@ export function b64ToBytes(b64) {
 }
 
 export const FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="12" fill="#0A0D12"/>
-  <rect x="14" y="15" width="36" height="8" rx="2" fill="#A3E635"/>
-  <rect x="14" y="28" width="36" height="8" rx="2" fill="#F4F3EE"/>
+  <rect width="64" height="64" rx="12" fill="#141312"/>
+  <rect x="14" y="15" width="36" height="8" rx="2" fill="#f38020"/>
+  <rect x="14" y="28" width="36" height="8" rx="2" fill="#faf9f7"/>
   <rect x="14" y="41" width="36" height="8" rx="2" fill="#475569"/>
 </svg>`;
 
@@ -24,8 +24,8 @@ export const MANIFEST_JSON = JSON.stringify({
   description: "Mint, stack, and run 33 KiB binary .lobe adapter cartridges on one frozen 19-DO LFM2-1.2B spine with a 1.3 us/tok drift critic.",
   start_url: "/",
   display: "standalone",
-  background_color: "#0A0D12",
-  theme_color: "#0A0D12",
+  background_color: "#141312",
+  theme_color: "#141312",
   icons: [
     { src: "/icon-192.png", sizes: "192x192", type: "image/png" },
     { src: "/icon-512.png", sizes: "512x512", type: "image/png" },
