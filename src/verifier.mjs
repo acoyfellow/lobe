@@ -155,8 +155,14 @@ export function runDeterministicCheck(text, verifier) {
   if (verifier.type === "code") {
     const must = verifier.mustContain || [];
     const missing = must.filter(tok => !t.includes(tok));
-    const ok = missing.length === 0;
-    return { applied: true, passed: ok, detail: ok ? `contains all ${must.length} required tokens` : `missing: ${missing.join(", ")}` };
+    const ok = missing.length === 0 && !hasRepetitionLoop(t);
+    return { applied: true, passed: ok, detail: ok ? `contains all ${must.length} required tokens` : (missing.length ? `missing: ${missing.join(", ")}` : "repetition loop detected") };
+  }
+
+  if (verifier.type === "nonempty") {
+    const loop = hasRepetitionLoop(t);
+    const ok = t.length > 0 && !loop;
+    return { applied: true, passed: ok, detail: ok ? "non-empty, hygiene ok" : "repetition loop detected" };
   }
 
   return { applied: false, passed: null, detail: `unknown verifier type ${verifier.type}` };
@@ -239,4 +245,24 @@ export function judgeCandidates(candidates, verifierSpec = null) {
     scores,
     summary: `selected ${bestCand.model} (score=${bestScore.totalScore}) out of ${valid.length} valid candidates`,
   };
+}
+
+export function normalizeVerifySpec(verify, verifier, prompt = "") {
+  if (verifier && typeof verifier === "object" && verifier.type) return verifier;
+  if (verify && typeof verify === "object" && verify.type) return verify;
+  if (typeof verify === "string" && verify.trim()) {
+    const kind = verify.trim().toLowerCase();
+    if (kind === "json") return { type: "json" };
+    if (kind === "regex") return { type: "regex_test", cases: [] };
+    if (kind === "code") return { type: "code", mustContain: [] };
+    if (kind === "nonempty" || kind === "auto") return normalizeVerifySpec(true, null, prompt);
+    return { type: kind };
+  }
+  if (verify === true) {
+    const lower = String(prompt || "").toLowerCase();
+    if (/\bjson\b/.test(lower)) return { type: "json" };
+    if (/\bregex\b|regular expression/.test(lower)) return { type: "regex_test", cases: [] };
+    return { type: "nonempty" };
+  }
+  return null;
 }

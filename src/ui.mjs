@@ -460,15 +460,22 @@ export function renderLobeUi(colo = "EDGE") {
         <label class="fld" for="promptInput">Prompt</label>
         <textarea id="promptInput">Return a JSON object with key "zip_regex" whose value is a JavaScript regex matching valid US 5-digit ZIP codes.</textarea>
 
-        <div class="run-row">
+        <div class="run-row" style="flex-wrap:wrap;gap:10px;">
           <span class="mono" id="stackNote" style="font-size:12px;color:var(--mut);">stack: strict-json + code-regex</span>
-          <button type="button" class="btn btn-primary" id="btnRun">Run</button>
+          <div style="display:flex;align-items:center;gap:12px;margin-left:auto;">
+            <label for="chkVerify" style="display:inline-flex;align-items:center;gap:6px;min-height:32px;font-size:12px;color:var(--mut);cursor:pointer;">
+              <input type="checkbox" id="chkVerify" checked style="width:16px;height:16px;accent-color:var(--brand);" />
+              <span>Verify (Best-of-4)</span>
+            </label>
+            <button type="button" class="btn btn-primary" id="btnRun">Run</button>
+          </div>
         </div>
 
         <div class="meta-line">
           <span>swap: <strong id="mSwap">13 ms</strong></span>
           <span>wall: <strong id="mWall">—</strong></span>
           <span>guard: <strong id="mGuard" class="ok">ok</strong></span>
+          <span>verify: <strong id="mVerify" class="ok">—</strong></span>
         </div>
 
         <div class="out-box" id="outBox">{"zip_regex": "^\\d{5}$"}</div>
@@ -507,7 +514,7 @@ export function renderLobeUi(colo = "EDGE") {
         <div class="api-item">
           <p class="api-route">POST /v1/lobe/run</p>
           <p class="api-desc">Mount and stack 1..N cartridges on the warm model and run with early-stop drift guard.</p>
-          <pre class="api-ex">{"lobes":["strict-json","code-regex"],"prompt":"..."}</pre>
+          <pre class="api-ex">{"lobes":["strict-json"],"prompt":"...","verify":true,"best_of":4}</pre>
         </div>
 
         <div class="api-item">
@@ -611,6 +618,7 @@ document.getElementById("btnRun").addEventListener("click", async (e) => {
         prompt: promptInput.value.trim(),
         max_tokens: 28,
         critic: true,
+        verify: document.getElementById("chkVerify").checked ? true : undefined,
       }),
     });
     const d = await res.json();
@@ -624,6 +632,22 @@ document.getElementById("btnRun").addEventListener("click", async (e) => {
     } else {
       mGuard.textContent = "ok";
       mGuard.className = "ok";
+    }
+    const mVerify = document.getElementById("mVerify");
+    if (d.bestOf) {
+      if (d.bestOf.repaired) {
+        mVerify.textContent = "repaired (" + d.bestOf.attempts + " tries)";
+        mVerify.className = "ok";
+      } else if (d.verified) {
+        mVerify.textContent = (d.bestOf.attempts > 1 ? "self-healed " : "pass ") + d.bestOf.attempts + "/" + d.bestOf.requested;
+        mVerify.className = "ok";
+      } else {
+        mVerify.textContent = "failed (" + d.bestOf.attempts + " tries)";
+        mVerify.className = "bad";
+      }
+    } else {
+      mVerify.textContent = "off";
+      mVerify.className = "";
     }
   } catch (err) {
     outBox.textContent = "Error: " + err.message;

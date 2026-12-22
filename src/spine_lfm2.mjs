@@ -33,9 +33,18 @@ async function streamR2IntoWasm(bucket, key, mem, base, expectedBytes) {
   throw lastErr;
 }
 
+function splitmix32Uniform(seed) {
+  let z = (seed + 0x9e3779b9) >>> 0;
+  z = Math.imul(z ^ (z >>> 16), 0x85ebca6b) >>> 0;
+  z = Math.imul(z ^ (z >>> 13), 0xc2b2ae35) >>> 0;
+  z = (z ^ (z >>> 16)) >>> 0;
+  return (z + 1) / 4294967297;
+}
+
 // Single-pass logit scan after sparse .lobe bias injection:
-// returns exact top1, top2, argmaxLocal, sumExp, sumExpD.
-function scanHeadLogitsWithMargin(lview, biasIds, biasVals) {
+// returns exact top1, top2, argmaxLocal, sumExp, sumExpD, plus exact
+// multi-shard Gumbel-max sample (sampledVal, sampledLocal) when temperature > 0.
+export function scanHeadLogitsWithMargin(lview, biasIds, biasVals, sampleOpts = null) {
   const nB = biasIds ? biasIds.length : 0;
   for (let i = 0; i < nB; i++) {
     const idx = biasIds[i];
@@ -56,17 +65,34 @@ function scanHeadLogitsWithMargin(lview, biasIds, biasVals) {
     }
   }
 
+  const temp = sampleOpts && Number(sampleOpts.temperature) > 0 ? Number(sampleOpts.temperature) : 0;
+  const seed = sampleOpts && Number.isFinite(Number(sampleOpts.seed)) ? (Number(sampleOpts.seed) >>> 0) : 0;
+  const rowStart = sampleOpts && Number.isFinite(Number(sampleOpts.rowStart)) ? (Number(sampleOpts.rowStart) >>> 0) : 0;
+  const cutoff = temp > 0 ? maxVal - 12 * temp : Infinity;
+  let sampledVal = -Infinity;
+  let sampledLocal = argmaxLocal;
+
   let sumExp = 0;
   let sumExpD = 0;
   for (let i = 0; i < lview.length; i++) {
-    const d = lview[i] - maxVal;
+    const v = lview[i];
+    const d = v - maxVal;
     if (d > -20) {
       const e = Math.exp(d);
       sumExp += e;
       sumExpD += e * d;
     }
+    if (temp > 0 && v >= cutoff) {
+      const u = splitmix32Uniform((seed ^ Math.imul((rowStart + i) >>> 0, 0x9e3779b1)) >>> 0);
+      const g = -Math.log(-Math.log(u));
+      const score = (v / temp) + g;
+      if (score > sampledVal) {
+        sampledVal = score;
+        sampledLocal = i;
+      }
+    }
   }
-  return { maxVal, secondMaxVal, argmaxLocal, sumExp, sumExpD };
+  return { maxVal, secondMaxVal, argmaxLocal, sumExp, sumExpD, sampledVal, sampledLocal };
 }
 
 class LfmTrunkBase extends DurableObject {
@@ -288,7 +314,7 @@ class LfmHeadBase extends DurableObject {
     return { x: out.buffer, wasmMib: this.wasmMib };
   }
 
-  async project(xBuf) {
+  async project(xBuf, sampleOpts = null) {
     await this.ensureLoaded();
     const t0 = performance.now();
     this.f32(this.x, H).set(new Float32Array(xBuf));
@@ -296,11 +322,18 @@ class LfmHeadBase extends DurableObject {
     this.e.head_logits_summary_q6k(this.base, this.x, this.meta.rows, H, this.logits, this.summary);
     const computeMs = performance.now() - tc0;
     const lview = this.f32(this.logits, this.meta.rows);
-    const scan = scanHeadLogitsWithMargin(lview, this.activeBiasIds, this.activeBiasVals);
+    const scan = scanHeadLogitsWithMargin(
+      lview,
+      this.activeBiasIds,
+      this.activeBiasVals,
+      sampleOpts ? { ...sampleOpts, rowStart: this.meta.row_start } : null,
+    );
     return {
       maxVal: scan.maxVal,
       secondMaxVal: scan.secondMaxVal,
       argmaxId: this.meta.row_start + scan.argmaxLocal,
+      sampledVal: scan.sampledVal,
+      sampledId: this.meta.row_start + scan.sampledLocal,
       sumExp: scan.sumExp,
       sumExpD: scan.sumExpD,
       computeMs,
@@ -560,6 +593,8 @@ export class LfmCoordDO extends DurableObject {
         ? opts.lobes
         : (opts.lobe ? [opts.lobe] : ["base"]);
       const criticEnabled = opts.critic !== false;
+      const temperature = Math.max(0, Math.min(Number(opts.temperature) || 0, 1.5));
+      const baseSeed = Number.isFinite(Number(opts.seed)) ? (Number(opts.seed) >>> 0) : 1337;
 
       const swapInfo = await this.swapLobe(requestedStack, { forceReload: Boolean(opts.forceReload) });
       const S = this.getStubs();
@@ -582,7 +617,7 @@ export class LfmCoordDO extends DurableObject {
       let maxWasmMib = 0;
       let pos = 0;
 
-      const forwardOne = async (tokenId, p, needLogits) => {
+      const forwardOne = async (tokenId, p, needLogits, sampleStep = 0) => {
         const headIdx = tokenId < h0End ? 0 : 1;
         const emb = await S.heads[headIdx].embed(tokenId);
         if (emb.wasmMib > maxWasmMib) maxWasmMib = emb.wasmMib;
@@ -595,9 +630,12 @@ export class LfmCoordDO extends DurableObject {
         if (!needLogits) return null;
         const xArr = new Float32Array(xBuf);
         if (this.activeLobe) applyComposedDeltas(xArr, this.activeLobe);
+        const sampleOpts = temperature > 0
+          ? { temperature, seed: (baseSeed + Math.imul(sampleStep + 1, 2654435761)) >>> 0 }
+          : null;
         const [p0, p1] = await Promise.all([
-          S.heads[0].project(xArr.buffer),
-          S.heads[1].project(xArr.buffer),
+          S.heads[0].project(xArr.buffer, sampleOpts),
+          S.heads[1].project(xArr.buffer, sampleOpts),
         ]);
         if (p0.wasmMib > maxWasmMib) maxWasmMib = p0.wasmMib;
         if (p1.wasmMib > maxWasmMib) maxWasmMib = p1.wasmMib;
@@ -637,7 +675,9 @@ export class LfmCoordDO extends DurableObject {
         const entropy = Math.max(0, Math.log(Z) - sumExpD / Z);
         const top1Prob = 1 / Z;
         const margin = Math.max(0, top1.val - top2Val);
-        const nextId = top1.id;
+        const nextId = temperature > 0 && Number.isFinite(p0.sampledVal) && Number.isFinite(p1.sampledVal)
+          ? (p0.sampledVal >= p1.sampledVal ? p0.sampledId : p1.sampledId)
+          : top1.id;
 
         if (nextId === tok.eosId || (tok.imEndId != null && nextId === tok.imEndId)) break;
 
@@ -677,7 +717,7 @@ export class LfmCoordDO extends DurableObject {
           break;
         }
         if (step + 1 < maxTokens) {
-          lastProj = await forwardOne(nextId, pos++, true);
+          lastProj = await forwardOne(nextId, pos++, true, step + 1);
         }
       }
 

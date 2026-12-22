@@ -1,6 +1,6 @@
 import { SKILL_MD } from "./skill.mjs";
 import { inspectLobeBinary, sha256Hex, DEFAULT_SPINE, DEFAULT_SPINE_HASH } from "./lobe.mjs";
-import { runDeterministicCheck } from "./verifier.mjs";
+import { runDeterministicCheck, normalizeVerifySpec } from "./verifier.mjs";
 import { handleMcpRequest } from "./mcp.mjs";
 import { renderLobeUi } from "./ui.mjs";
 import {
@@ -156,6 +156,8 @@ export async function mintLobeValidated(coord, body) {
   return coord.mintAndStore(body);
 }
 
+const BEST_OF_TEMPS = [0, 0.35, 0.65, 0.9];
+
 export async function runLobeStack(env, coord, body) {
   const prompt = String(body?.prompt || "").trim();
   if (!prompt) throw new HttpError(400, "missing prompt");
@@ -167,7 +169,16 @@ export async function runLobeStack(env, coord, body) {
   const maxTokens = Math.min(Math.floor(rawMax), 96);
   const critic = body?.critic !== false;
   const escalateOnAbort = body?.escalate_on_abort !== false;
-  const verifier = body?.verifier || null;
+  const verifier = normalizeVerifySpec(body?.verify, body?.verifier, prompt);
+
+  const rawBestOf = body?.best_of === undefined ? (body?.verify ? 4 : 1) : Number(body.best_of);
+  if (!Number.isInteger(rawBestOf) || rawBestOf < 1 || rawBestOf > 4) {
+    throw new HttpError(400, "best_of must be an integer between 1 and 4");
+  }
+  const bestOf = rawBestOf;
+  const repairEnabled = body?.repair !== undefined ? Boolean(body.repair) : Boolean(body?.verify);
+  const baseTemp = body?.temperature === undefined ? 0 : Math.max(0, Math.min(Number(body.temperature) || 0, 1.5));
+  const baseSeed = Number.isFinite(Number(body?.seed)) ? (Number(body.seed) >>> 0) : 1337;
 
   const t0 = performance.now();
   const primary = await coord.generate(prompt, {
@@ -177,6 +188,8 @@ export async function runLobeStack(env, coord, body) {
     forceReload: Boolean(body?.forceReload),
     systemPrompt: body?.systemPrompt,
     criticConfig: body?.criticConfig,
+    temperature: baseTemp,
+    seed: baseSeed,
   });
 
   let finalText = primary.text;
@@ -188,14 +201,101 @@ export async function runLobeStack(env, coord, body) {
   if (primary.abortedEarly && escalateOnAbort && (lobes.length === 0 || (lobes.length === 1 && lobes[0] === "base"))) {
     const lower = prompt.toLowerCase();
     const targetLobe = lower.includes("regex") ? "code-regex" : lower.includes("json") ? "strict-json" : "math-json";
-    const esc = await coord.generate(prompt, { lobes: [targetLobe], maxTokens, critic });
+    const esc = await coord.generate(prompt, { lobes: [targetLobe], maxTokens, critic, temperature: 0, seed: baseSeed });
     escalated = true;
     escalation = { strategy: "lobe_swap", targetLobe, wallMs: esc.totalMs, text: esc.text, tokens: esc.tokens };
     finalText = esc.text;
     totalCostUsd = +(totalCostUsd + estimateLfmCostUsd(esc.promptTokens, esc.tokens, esc.totalMs)).toFixed(8);
   }
 
-  const ver = verifier ? runDeterministicCheck(finalText, verifier) : { applied: false, passed: true, detail: "none" };
+  let ver = verifier ? runDeterministicCheck(finalText, verifier) : { applied: false, passed: true, detail: "none" };
+  let bestOfReceipt = null;
+
+  if (bestOf > 1 || (verifier && repairEnabled)) {
+    const candidates = [{
+      index: 0,
+      temperature: baseTemp,
+      passed: Boolean(ver.passed),
+      detail: ver.detail,
+      tokens: primary.tokens,
+      wallMs: Math.round(primary.totalMs || 0),
+      preview: String(finalText || "").slice(0, 120),
+    }];
+    let winningIndex = ver.passed ? 0 : -1;
+    let repaired = false;
+
+    if (!ver.passed && bestOf > 1) {
+      for (let i = 1; i < bestOf; i++) {
+        const temp = BEST_OF_TEMPS[i] ?? 0.7;
+        const cand = await coord.generate(prompt, {
+          lobes,
+          maxTokens,
+          critic,
+          systemPrompt: body?.systemPrompt,
+          criticConfig: body?.criticConfig,
+          temperature: temp,
+          seed: (baseSeed + i * 7919) >>> 0,
+        });
+        totalCostUsd = +(totalCostUsd + estimateLfmCostUsd(cand.promptTokens, cand.tokens, cand.totalMs)).toFixed(8);
+        const cVer = verifier ? runDeterministicCheck(cand.text, verifier) : { applied: false, passed: true, detail: "none" };
+        candidates.push({
+          index: i,
+          temperature: temp,
+          passed: Boolean(cVer.passed),
+          detail: cVer.detail,
+          tokens: cand.tokens,
+          wallMs: Math.round(cand.totalMs || 0),
+          preview: String(cand.text || "").slice(0, 120),
+        });
+        if (cVer.passed) {
+          finalText = cand.text;
+          ver = cVer;
+          winningIndex = i;
+          break;
+        }
+      }
+    }
+
+    if (!ver.passed && verifier && repairEnabled) {
+      const repairPrompt = `${prompt}\n\n[Previous output failed verification (${ver.detail}): ${String(finalText || "").slice(0, 200)}\nOutput ONLY the corrected answer.]`;
+      const rep = await coord.generate(repairPrompt, {
+        lobes,
+        maxTokens,
+        critic,
+        systemPrompt: body?.systemPrompt,
+        criticConfig: body?.criticConfig,
+        temperature: 0,
+        seed: (baseSeed + 99991) >>> 0,
+      });
+      totalCostUsd = +(totalCostUsd + estimateLfmCostUsd(rep.promptTokens, rep.tokens, rep.totalMs)).toFixed(8);
+      const rVer = runDeterministicCheck(rep.text, verifier);
+      repaired = Boolean(rVer.passed);
+      candidates.push({
+        index: candidates.length,
+        temperature: 0,
+        repair: true,
+        passed: Boolean(rVer.passed),
+        detail: rVer.detail,
+        tokens: rep.tokens,
+        wallMs: Math.round(rep.totalMs || 0),
+        preview: String(rep.text || "").slice(0, 120),
+      });
+      if (rVer.passed) {
+        finalText = rep.text;
+        ver = rVer;
+        winningIndex = candidates.length - 1;
+      }
+    }
+
+    bestOfReceipt = {
+      requested: bestOf,
+      attempts: candidates.length,
+      winningIndex,
+      repaired,
+      candidates,
+    };
+  }
+
   return {
     ok: true,
     spine: DEFAULT_SPINE,
@@ -205,6 +305,7 @@ export async function runLobeStack(env, coord, body) {
     finalText,
     verified: ver.passed,
     verifier: ver,
+    bestOf: bestOfReceipt,
     abortedEarly: primary.abortedEarly,
     abortReason: primary.abortReason,
     abortStep: primary.abortStep,

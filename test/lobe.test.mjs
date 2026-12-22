@@ -1,3 +1,5 @@
+import { normalizeVerifySpec, runDeterministicCheck } from "../src/verifier.mjs";
+import { runLobeStack } from "../src/router.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -383,4 +385,107 @@ test("JS client SDK & CLI tool", async () => {
 test("docs sync: src/skill.mjs matches SKILL.md and index.html matches renderLobeUi", () => {
   assert.equal(fs.readFileSync("SKILL.md", "utf8"), SKILL_MD);
   assert.equal(fs.readFileSync("index.html", "utf8"), renderLobeUi("EDGE"));
+});
+
+test("normalizeVerifySpec auto-detects json, regex, and explicit specs", () => {
+  assert.deepEqual(normalizeVerifySpec(true, null, "Return strict JSON with ok=true"), { type: "json" });
+  assert.deepEqual(normalizeVerifySpec(true, null, "Give a JavaScript regex for emails"), { type: "regex_test", cases: [] });
+  assert.deepEqual(normalizeVerifySpec(true, null, "Say hello"), { type: "nonempty" });
+  assert.deepEqual(normalizeVerifySpec("json", null, "anything"), { type: "json" });
+  assert.deepEqual(normalizeVerifySpec(false, { type: "math", expected: "42" }, ""), { type: "math", expected: "42" });
+  assert.equal(normalizeVerifySpec(false, null, "hello"), null);
+});
+
+test("runLobeStack Best-of-4 early-stops on candidate 0 when verified", async () => {
+  let calls = 0;
+  const mockCoord = {
+    async generate(prompt, opts) {
+      calls++;
+      return {
+        text: '{"ok":true}',
+        lobe: "strict-json",
+        stack: ["strict-json"],
+        tokens: 5,
+        promptTokens: 10,
+        totalMs: 40,
+        abortedEarly: false,
+      };
+    },
+  };
+  const r = await runLobeStack({}, mockCoord, {
+    prompt: "Return JSON with ok=true",
+    lobes: ["strict-json"],
+    verify: true,
+  });
+  assert.equal(calls, 1);
+  assert.equal(r.verified, true);
+  assert.equal(r.bestOf.requested, 4);
+  assert.equal(r.bestOf.attempts, 1);
+  assert.equal(r.bestOf.winningIndex, 0);
+  assert.equal(r.bestOf.repaired, false);
+});
+
+test("runLobeStack Best-of-4 self-heals on candidate 2 via temperature diversity", async () => {
+  const temps = [];
+  const outputs = ["not json at all", "{broken", '{"ok":true,"n":2}', '{"ok":true,"n":3}'];
+  let idx = 0;
+  const mockCoord = {
+    async generate(prompt, opts) {
+      temps.push(opts.temperature);
+      const text = outputs[idx++];
+      return {
+        text,
+        lobe: "strict-json",
+        stack: ["strict-json"],
+        tokens: 6,
+        promptTokens: 10,
+        totalMs: 35,
+        abortedEarly: false,
+      };
+    },
+  };
+  const r = await runLobeStack({}, mockCoord, {
+    prompt: "Return JSON with ok=true",
+    lobes: ["strict-json"],
+    verify: { type: "json", requiredKeys: ["ok"] },
+    best_of: 4,
+  });
+  assert.equal(r.verified, true);
+  assert.equal(r.finalText, '{"ok":true,"n":2}');
+  assert.equal(r.bestOf.attempts, 3);
+  assert.equal(r.bestOf.winningIndex, 2);
+  assert.equal(r.bestOf.repaired, false);
+  assert.deepEqual(temps, [0, 0.35, 0.65]);
+});
+
+test("runLobeStack runs 1-hop repair when all best_of candidates fail", async () => {
+  const prompts = [];
+  let idx = 0;
+  const outputs = ["bad1", "bad2", '{"ok":true,"repaired":1}'];
+  const mockCoord = {
+    async generate(prompt, opts) {
+      prompts.push(prompt);
+      return {
+        text: outputs[idx++],
+        lobe: "strict-json",
+        stack: ["strict-json"],
+        tokens: 8,
+        promptTokens: 12,
+        totalMs: 30,
+        abortedEarly: false,
+      };
+    },
+  };
+  const r = await runLobeStack({}, mockCoord, {
+    prompt: "Return JSON with ok=true",
+    lobes: ["strict-json"],
+    verify: "json",
+    best_of: 2,
+    repair: true,
+  });
+  assert.equal(r.verified, true);
+  assert.equal(r.bestOf.repaired, true);
+  assert.equal(r.bestOf.attempts, 3);
+  assert.equal(r.bestOf.winningIndex, 2);
+  assert.match(prompts[2], /Previous output failed verification/);
 });
