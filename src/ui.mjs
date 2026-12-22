@@ -531,6 +531,7 @@ export function renderLobeUi(colo = "EDGE") {
       <a href="https://github.com/acoyfellow/lobe" target="_blank" rel="noreferrer">GitHub</a>
       <a href="https://spore.customer0.dev/acoyfellow/lobe" target="_blank" rel="noreferrer">Spore</a>
       <a href="https://cosmic.customer0.dev/" target="_blank" rel="noreferrer">COSMIC</a>
+      <a href="/SKILL.md">/SKILL.md</a>
       <a href="/llms.txt">/llms.txt</a>
     </div>
   </footer>

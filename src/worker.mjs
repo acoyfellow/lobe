@@ -1,3 +1,4 @@
+import { SKILL_MD } from "./skill.mjs";
 import {
   LfmTrunk0DO, LfmTrunk1DO, LfmTrunk2DO, LfmTrunk3DO,
   LfmTrunk4DO, LfmTrunk5DO, LfmTrunk6DO, LfmTrunk7DO,

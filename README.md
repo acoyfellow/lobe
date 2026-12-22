@@ -36,3 +36,7 @@ node bin/lobe.mjs run --lobes strict-json,code-regex "Return JSON with key zip_r
 node bin/lobe.mjs eval --lobes math-json
 node bin/lobe.mjs inspect strict-json
 ```
+
+## Pre-Flight with `weight-xray`
+
+Before minting a `.lobe` cartridge, run `weight-xray health <spine>` to pick low-`effective_rank` layers and spot outlier channels. See [`SKILL.md`](./SKILL.md) (also served at `https://lobe.customer0.dev/SKILL.md`) for agent-ready curl and MCP schemas.
