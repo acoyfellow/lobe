@@ -1,0 +1,440 @@
+import { SKILL_MD } from "./skill.mjs";
+import { inspectLobeBinary, sha256Hex, DEFAULT_SPINE, DEFAULT_SPINE_HASH } from "./lobe.mjs";
+import { runDeterministicCheck } from "./verifier.mjs";
+import { handleMcpRequest } from "./mcp.mjs";
+import { renderLobeUi } from "./ui.mjs";
+import {
+  ICON_192_B64, ICON_512_B64, OG_IMAGE_B64, b64ToBytes,
+  FAVICON_SVG, MANIFEST_JSON, SW_JS, ROBOTS_TXT, SITEMAP_XML, LLMS_TXT,
+} from "./assets.mjs";
+
+const DO_REQ_USD = 0.15 / 1e6;
+const DO_GB_SEC_USD = 12.50 / 1e6;
+const LFM_DOS = 19;
+const MAX_STACK_LOBES = 4;
+
+export class HttpError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+function estimateLfmCostUsd(promptTokens, genTokens, totalMs) {
+  const steps = Math.max(1, (promptTokens || 0) + (genTokens || 0));
+  const doReqs = steps * 17 + 4;
+  const gbSec = LFM_DOS * 0.128 * ((totalMs || 0) / 1000);
+  return +(doReqs * DO_REQ_USD + gbSec * DO_GB_SEC_USD).toFixed(8);
+}
+
+async function parseJsonBody(request, { optional = false } = {}) {
+  const raw = await request.text();
+  if (!raw.trim()) {
+    if (optional) return {};
+    throw new HttpError(400, "empty JSON body");
+  }
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new HttpError(400, "JSON body must be an object");
+    }
+    return parsed;
+  } catch (e) {
+    if (e instanceof HttpError) throw e;
+    throw new HttpError(400, "invalid JSON body");
+  }
+}
+
+function sanitizeLobeId(id) {
+  const clean = String(id || "").trim();
+  if (!clean) throw new HttpError(400, "missing id");
+  if (!/^[a-zA-Z0-9._-]+$/.test(clean) || clean.includes("..")) {
+    throw new HttpError(400, `invalid cartridge id: ${clean}`);
+  }
+  return clean;
+}
+
+function normalizeLobesInput(body) {
+  const lobes = Array.isArray(body?.lobes)
+    ? body.lobes.map(String).map((s) => s.trim()).filter(Boolean)
+    : (body?.lobe ? [String(body.lobe).trim()] : ["base"]);
+  const active = lobes.filter((x) => x !== "base");
+  if (active.length > MAX_STACK_LOBES) {
+    throw new HttpError(400, `cannot stack more than ${MAX_STACK_LOBES} cartridges at once (got ${active.length})`);
+  }
+  return lobes.length ? lobes : ["base"];
+}
+
+export async function listLobes(env) {
+  const seen = new Map();
+  const prefixes = ["lobe/cartridges/", "soma/lobes/"];
+  for (const prefix of prefixes) {
+    const listed = await env.SHARDS.list({
+      prefix,
+      limit: 100,
+      include: ["customMetadata"],
+    });
+    for (const obj of listed.objects || []) {
+      if (!obj.key.endsWith(".lobe")) continue;
+      const id = obj.key.slice(prefix.length, -5);
+      if (seen.has(id)) continue;
+      const meta = obj.customMetadata || {};
+      seen.set(id, {
+        id,
+        r2Key: obj.key,
+        bytes: obj.size,
+        rank: Number(meta.rank) || 2,
+        spine: meta.spine || DEFAULT_SPINE,
+        spineHash: meta.spineHash || DEFAULT_SPINE_HASH,
+        sha256: meta.sha256 || null,
+        crc32: meta.crc32 || null,
+        task: meta.task || (
+          id === "code-regex" ? "Anchored JS regular expression literals (5/5 ZIP verified)" :
+          id === "math-json" ? "Crisp arithmetic & numeric-only responses" :
+          id === "factual-concise" ? "Direct single-sentence factual answers" :
+          id === "strict-json" ? "Strictly valid minified JSON output contract" :
+          "R2 binary .lobe cartridge"
+        ),
+        uploaded: obj.uploaded ? new Date(obj.uploaded).toISOString() : null,
+      });
+    }
+  }
+  return {
+    ok: true,
+    spine: DEFAULT_SPINE,
+    spineHash: DEFAULT_SPINE_HASH,
+    count: seen.size,
+    lobes: Array.from(seen.values()),
+  };
+}
+
+async function fetchLobeBytes(env, id) {
+  const clean = sanitizeLobeId(id);
+  for (const key of [`lobe/cartridges/${clean}.lobe`, `soma/lobes/${clean}.lobe`]) {
+    const obj = await env.SHARDS.get(key);
+    if (obj) {
+      const ab = await obj.arrayBuffer();
+      return { id: clean, r2Key: key, bytes: new Uint8Array(ab) };
+    }
+  }
+  throw new HttpError(404, `cartridge not found in R2: ${clean}`);
+}
+
+export async function inspectLobe(env, id) {
+  const { r2Key, bytes } = await fetchLobeBytes(env, id);
+  const info = inspectLobeBinary(bytes);
+  const sha256 = await sha256Hex(bytes);
+  return { ok: true, r2Key, sha256, ...info };
+}
+
+export async function downloadLobe(env, id, cors) {
+  const { id: clean, bytes } = await fetchLobeBytes(env, id);
+  const info = inspectLobeBinary(bytes);
+  const sha256 = await sha256Hex(bytes);
+  return new Response(bytes, {
+    headers: {
+      ...cors,
+      "content-type": "application/octet-stream",
+      "content-disposition": `attachment; filename="${clean}.lobe"`,
+      "x-content-type-options": "nosniff",
+      "x-lobe-sha256": sha256,
+      "x-lobe-crc32": info.crc32,
+      "x-lobe-spine-hash": info.spineHash,
+    },
+  });
+}
+
+export async function mintLobeValidated(coord, body) {
+  const task = String(body?.task || "").trim();
+  if (!task) throw new HttpError(400, "missing task");
+  if (body?.rank !== undefined) {
+    const r = Number(body.rank);
+    if (!Number.isInteger(r) || r < 1 || r > 8) {
+      throw new HttpError(400, "rank must be an integer between 1 and 8");
+    }
+  }
+  return coord.mintAndStore(body);
+}
+
+export async function runLobeStack(env, coord, body) {
+  const prompt = String(body?.prompt || "").trim();
+  if (!prompt) throw new HttpError(400, "missing prompt");
+  const lobes = normalizeLobesInput(body);
+  const rawMax = body?.max_tokens === undefined ? 24 : Number(body.max_tokens);
+  if (!Number.isFinite(rawMax) || rawMax < 1) {
+    throw new HttpError(400, "max_tokens must be a positive number");
+  }
+  const maxTokens = Math.min(Math.floor(rawMax), 96);
+  const critic = body?.critic !== false;
+  const escalateOnAbort = body?.escalate_on_abort !== false;
+  const verifier = body?.verifier || null;
+
+  const t0 = performance.now();
+  const primary = await coord.generate(prompt, {
+    lobes,
+    maxTokens,
+    critic,
+    forceReload: Boolean(body?.forceReload),
+    systemPrompt: body?.systemPrompt,
+    criticConfig: body?.criticConfig,
+  });
+
+  let finalText = primary.text;
+  let escalated = false;
+  let escalation = null;
+  let totalCostUsd = estimateLfmCostUsd(primary.promptTokens, primary.tokens, primary.totalMs);
+
+  // If critic aborts early on base spine, cleanly escalate to a matching cartridge on same 19 DOs
+  if (primary.abortedEarly && escalateOnAbort && (lobes.length === 0 || (lobes.length === 1 && lobes[0] === "base"))) {
+    const lower = prompt.toLowerCase();
+    const targetLobe = lower.includes("regex") ? "code-regex" : lower.includes("json") ? "strict-json" : "math-json";
+    const esc = await coord.generate(prompt, { lobes: [targetLobe], maxTokens, critic });
+    escalated = true;
+    escalation = { strategy: "lobe_swap", targetLobe, wallMs: esc.totalMs, text: esc.text, tokens: esc.tokens };
+    finalText = esc.text;
+    totalCostUsd = +(totalCostUsd + estimateLfmCostUsd(esc.promptTokens, esc.tokens, esc.totalMs)).toFixed(8);
+  }
+
+  const ver = verifier ? runDeterministicCheck(finalText, verifier) : { applied: false, passed: true, detail: "none" };
+  return {
+    ok: true,
+    spine: DEFAULT_SPINE,
+    spineHash: DEFAULT_SPINE_HASH,
+    lobe: primary.lobe,
+    stack: primary.stack,
+    finalText,
+    verified: ver.passed,
+    verifier: ver,
+    abortedEarly: primary.abortedEarly,
+    abortReason: primary.abortReason,
+    abortStep: primary.abortStep,
+    escalated,
+    escalation,
+    wallMs: Math.round(performance.now() - t0),
+    totalDosUsed: LFM_DOS,
+    totalCostUsd,
+    primary,
+  };
+}
+
+export async function evalLobeSuite(env, coord, body = {}) {
+  if (Array.isArray(body?.lobes) && body.lobes.filter((x) => x && x !== "base").length > MAX_STACK_LOBES) {
+    throw new HttpError(400, `cannot stack more than ${MAX_STACK_LOBES} cartridges at once`);
+  }
+  const defaultCases = [
+    {
+      name: "math-arithmetic",
+      prompt: "What is 17 * 23? Reply with only the number.",
+      lobes: body?.lobes?.length ? body.lobes : ["math-json"],
+      max_tokens: 16,
+      verifier: { type: "math", expected: "391" },
+    },
+  ];
+  const cases = Array.isArray(body?.cases) && body.cases.length ? body.cases : defaultCases;
+  const results = [];
+  let passed = 0;
+  let totalWallMs = 0;
+  let totalCostUsd = 0;
+
+  for (const c of cases.slice(0, 5)) {
+    const r = await runLobeStack(env, coord, {
+      prompt: c.prompt,
+      lobes: c.lobes || body?.lobes || ["code-regex"],
+      max_tokens: c.max_tokens || 24,
+      critic: true,
+      escalate_on_abort: true,
+      verifier: c.verifier || null,
+    });
+    if (r.verified) passed++;
+    totalWallMs += r.wallMs;
+    totalCostUsd += r.totalCostUsd;
+    results.push({
+      name: c.name || "case",
+      stack: r.stack,
+      finalText: r.finalText,
+      verified: r.verified,
+      verifier: r.verifier,
+      wallMs: r.wallMs,
+      swapMs: r.primary?.lobeSwap?.swapMs ?? 0,
+      abortedEarly: r.abortedEarly,
+      meanEntropy: r.primary?.meanEntropy ?? 0,
+      costUsd: r.totalCostUsd,
+    });
+  }
+
+  const payload = {
+    spine: DEFAULT_SPINE,
+    spineHash: DEFAULT_SPINE_HASH,
+    dosUsed: LFM_DOS,
+    passed,
+    total: results.length,
+    passRate: results.length ? +(passed / results.length).toFixed(4) : 0,
+    totalWallMs,
+    totalCostUsd: +totalCostUsd.toFixed(8),
+    timestamp: new Date().toISOString(),
+    results,
+  };
+  const receiptSha256 = await sha256Hex(new TextEncoder().encode(JSON.stringify(payload)));
+  return { ok: true, receiptSha256, ...payload };
+}
+
+export async function handleFetch(request, env, { getCoord }) {
+  const url = new URL(request.url);
+  const colo = request.cf?.colo || "EDGE";
+  const cors = {
+    "access-control-allow-origin": "*",
+    "access-control-allow-methods": "GET, POST, OPTIONS",
+    "access-control-allow-headers": "content-type, authorization, mcp-session-id, mcp-protocol-version",
+    "x-content-type-options": "nosniff",
+  };
+
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+
+  // Static SEO / PWA / A11y / Agent assets
+  if (url.pathname === "/favicon.svg") {
+    return new Response(FAVICON_SVG, { headers: { "content-type": "image/svg+xml", "cache-control": "public, max-age=86400" } });
+  }
+  if (url.pathname === "/icon-192.png") {
+    return new Response(b64ToBytes(ICON_192_B64), { headers: { "content-type": "image/png", "cache-control": "public, max-age=86400" } });
+  }
+  if (url.pathname === "/icon-512.png") {
+    return new Response(b64ToBytes(ICON_512_B64), { headers: { "content-type": "image/png", "cache-control": "public, max-age=86400" } });
+  }
+  if (url.pathname === "/og-image.png") {
+    return new Response(b64ToBytes(OG_IMAGE_B64), { headers: { "content-type": "image/png", "cache-control": "public, max-age=86400" } });
+  }
+  if (url.pathname === "/manifest.webmanifest") {
+    return new Response(MANIFEST_JSON, { headers: { "content-type": "application/manifest+json; charset=utf-8", "cache-control": "public, max-age=3600" } });
+  }
+  if (url.pathname === "/sw.js") {
+    return new Response(SW_JS, { headers: { "content-type": "application/javascript; charset=utf-8", "cache-control": "no-cache" } });
+  }
+  if (url.pathname === "/robots.txt") {
+    return new Response(ROBOTS_TXT, { headers: { "content-type": "text/plain; charset=utf-8" } });
+  }
+  if (url.pathname === "/sitemap.xml") {
+    return new Response(SITEMAP_XML, { headers: { "content-type": "application/xml; charset=utf-8" } });
+  }
+  if (url.pathname === "/SKILL.md" || url.pathname === "/skill.md") {
+    return new Response(SKILL_MD, {
+      headers: { "content-type": "text/markdown; charset=utf-8", "cache-control": "public, max-age=300", "access-control-allow-origin": "*" },
+    });
+  }
+  if (url.pathname === "/llms.txt") {
+    return new Response(LLMS_TXT, {
+      headers: { "content-type": "text/plain; charset=utf-8", "access-control-allow-origin": "*" },
+    });
+  }
+
+  // Landing UI
+  if (url.pathname === "/" && url.searchParams.get("format") !== "json") {
+    return new Response(renderLobeUi(colo), {
+      headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" },
+    });
+  }
+
+  // Health & Status
+  if (url.pathname === "/health" || url.pathname === "/status.json" || url.pathname === "/") {
+    return Response.json(
+      {
+        ok: true,
+        service: "lobe",
+        version: "2.0.0",
+        colo,
+        spine: DEFAULT_SPINE,
+        spineHash: DEFAULT_SPINE_HASH,
+        dosTotal: LFM_DOS,
+        criticOverheadUsPerTok: 1.367,
+        receiptSha256: "a66a2d38ec1813188e1125e5c1b0a6915f39691080496baa75147702acba3a7f",
+        endpoints: {
+          ui: "https://lobe.customer0.dev/",
+          skill: "https://lobe.customer0.dev/SKILL.md",
+          mcp: "https://lobe.customer0.dev/mcp",
+          list: "GET /v1/lobe/list",
+          inspect: "GET /v1/lobe/inspect?id=<id>",
+          download: "GET /v1/lobe/download?id=<id>",
+          mint: "POST /v1/lobe/mint",
+          run: "POST /v1/lobe/run",
+          eval: "POST /v1/lobe/eval",
+          warm: "POST /v1/warm",
+          benchCritic: "POST /v1/bench/critic",
+        },
+      },
+      { headers: cors }
+    );
+  }
+
+  // MCP Server
+  if (url.pathname === "/mcp") {
+    return handleMcpRequest(request, {
+      list: () => listLobes(env),
+      inspect: (args) => inspectLobe(env, args?.id),
+      mint: (args) => mintLobeValidated(getCoord(env), args),
+      run: (args) => runLobeStack(env, getCoord(env), args),
+      evaluate: (args) => evalLobeSuite(env, getCoord(env), args),
+      readSkill: () => SKILL_MD,
+      readLlms: () => LLMS_TXT,
+    });
+  }
+
+  // HTTP API
+  try {
+    if (url.pathname === "/v1/lobe/list") {
+      if (request.method !== "GET") {
+        return Response.json({ ok: false, error: "Method not allowed" }, { status: 405, headers: { ...cors, allow: "GET, OPTIONS" } });
+      }
+      return Response.json(await listLobes(env), { headers: cors });
+    }
+    if (url.pathname === "/v1/lobe/inspect") {
+      if (request.method !== "GET") {
+        return Response.json({ ok: false, error: "Method not allowed" }, { status: 405, headers: { ...cors, allow: "GET, OPTIONS" } });
+      }
+      return Response.json(await inspectLobe(env, url.searchParams.get("id")), { headers: cors });
+    }
+    if (url.pathname === "/v1/lobe/download") {
+      if (request.method !== "GET") {
+        return Response.json({ ok: false, error: "Method not allowed" }, { status: 405, headers: { ...cors, allow: "GET, OPTIONS" } });
+      }
+      return await downloadLobe(env, url.searchParams.get("id"), cors);
+    }
+    if (url.pathname === "/v1/warm") {
+      if (request.method !== "POST") {
+        return Response.json({ ok: false, error: "Method not allowed" }, { status: 405, headers: { ...cors, allow: "POST, OPTIONS" } });
+      }
+      return Response.json(await getCoord(env).wakeAll(), { headers: cors });
+    }
+    if (url.pathname === "/v1/bench/critic") {
+      if (request.method !== "POST") {
+        return Response.json({ ok: false, error: "Method not allowed" }, { status: 405, headers: { ...cors, allow: "POST, OPTIONS" } });
+      }
+      const body = await parseJsonBody(request, { optional: true });
+      const iterations = Math.max(100, Math.min(100000, Number(body.iterations) || 10000));
+      return Response.json(await getCoord(env).benchCritic(iterations), { headers: cors });
+    }
+    if (url.pathname === "/v1/lobe/mint") {
+      if (request.method !== "POST") {
+        return Response.json({ ok: false, error: "Method not allowed" }, { status: 405, headers: { ...cors, allow: "POST, OPTIONS" } });
+      }
+      const body = await parseJsonBody(request);
+      return Response.json(await mintLobeValidated(getCoord(env), body), { headers: cors });
+    }
+    if (url.pathname === "/v1/lobe/run") {
+      if (request.method !== "POST") {
+        return Response.json({ ok: false, error: "Method not allowed" }, { status: 405, headers: { ...cors, allow: "POST, OPTIONS" } });
+      }
+      const body = await parseJsonBody(request);
+      return Response.json(await runLobeStack(env, getCoord(env), body), { headers: cors });
+    }
+    if (url.pathname === "/v1/lobe/eval") {
+      if (request.method !== "POST") {
+        return Response.json({ ok: false, error: "Method not allowed" }, { status: 405, headers: { ...cors, allow: "POST, OPTIONS" } });
+      }
+      const body = await parseJsonBody(request, { optional: true });
+      return Response.json(await evalLobeSuite(env, getCoord(env), body), { headers: cors });
+    }
+    return Response.json({ ok: false, error: "Not found" }, { status: 404, headers: cors });
+  } catch (e) {
+    const status = e instanceof HttpError ? e.status : 500;
+    return Response.json({ ok: false, error: e?.message || String(e) }, { status, headers: cors });
+  }
+}

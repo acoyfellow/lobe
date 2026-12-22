@@ -443,6 +443,9 @@ export class LfmCoordDO extends DurableObject {
       ? lobeOrList
       : String(lobeOrList || "base").split("+").map(x => x.trim()).filter(Boolean);
     const list = rawList.filter(x => x && x !== "base");
+    if (list.length > 4) {
+      throw new Error("cannot stack more than 4 cartridges at once");
+    }
     const stackKey = list.length ? list.join("+") : "base";
     const forceReload = Boolean(opts.forceReload);
     const S = this.getStubs();
@@ -573,10 +576,7 @@ export class LfmCoordDO extends DurableObject {
         ...(this.activeLobe?.critic || {}),
         ...(opts.criticConfig || {}),
       };
-      const critic = new StreamCritic({
-        ...criticCfg,
-        jepaCentroid: this.activeLobe?.jepaCentroid || null,
-      });
+      const critic = new StreamCritic(criticCfg, this.activeLobe?.jepaCentroid || null);
 
       const h0End = manifest.heads["head-0"].rows;
       let maxWasmMib = 0;
@@ -659,7 +659,7 @@ export class LfmCoordDO extends DurableObject {
             step,
             tokenId: nextId,
             entropy: +Number(m.entropy ?? entropy).toFixed(4),
-            emaEntropy: +Number(m.emaEntropy ?? entropy).toFixed(4),
+            emaEntropy: +Number(m.entropyEma ?? entropy).toFixed(4),
             surprise: +Number(m.surprise ?? surprise).toFixed(4),
             margin: +Number(m.margin ?? margin).toFixed(4),
             top1Prob: +Number(m.top1Prob ?? top1Prob).toFixed(4),

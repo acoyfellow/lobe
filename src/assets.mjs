@@ -65,30 +65,35 @@ Sitemap: https://lobe.customer0.dev/sitemap.xml
 export const SITEMAP_XML = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://lobe.customer0.dev/</loc><priority>1.0</priority></url>
+  <url><loc>https://lobe.customer0.dev/SKILL.md</loc><priority>0.9</priority></url>
   <url><loc>https://lobe.customer0.dev/llms.txt</loc><priority>0.8</priority></url>
   <url><loc>https://lobe.customer0.dev/status.json</loc><priority>0.6</priority></url>
 </urlset>
 `;
 
-export const LLMS_TXT = `# lobe — Stackable .lobe Binary Cartridges on Frozen Cloudflare Durable Objects
+export const LLMS_TXT = `# lobe — Hot-Swappable .lobe Cartridges on Cloudflare Durable Objects
 > https://lobe.customer0.dev
 
-lobe is a clean, stackable, agent-usable primitive for running specialized edge inference on ONE frozen 19-DO LFM2-1.2B spine (zero GPUs, zero containers) using 33 KiB binary .lobe adapter cartridges stored in R2 and a 1.367 us/tok mid-stream Logit-Surprise / JEPA critic.
+Keep one base model (LFM2-1.2B) warm on 19 Cloudflare Durable Objects and hot-swap ~33 KiB .lobe v2 behavior cartridges from R2 in ~13 ms. Stack up to 4 cartridges, mint new ones from a task description, or call them over HTTP, CLI, JS, or MCP.
 
 ## Endpoints
-- GET  /                   — Interactive Cartridge Stacker, Mint drawer, Critic trace & Binary Spec Inspector
-- GET  /health             — Spine & runtime health JSON
-- GET  /status.json        — Machine-readable service & benchmark receipt status
-- GET  /v1/lobe/list       — List all available built-in and minted .lobe cartridges in R2
-- GET  /v1/lobe/inspect?id= — Inspect decoded .lobe v2 binary header, spine_hash, rank, CRC32 & hex
-- POST /v1/lobe/mint       — Synthesize a fresh .lobe cartridge from { name?, task, examples? } -> { lobeId, sha256, bytes, spine }
-- POST /v1/lobe/run        — Mount & stack 1..N .lobe cartridges ({ prompt, lobes: ["strict-json", "code-regex"] }) and run real 19-DO inference with <1 ms critic trace
-- POST /v1/lobe/eval       — Run parity + critic drift evaluation and return a SHA-256 receipt
-- POST /mcp                — Streamable HTTP MCP Server exposing: lobe_list, lobe_mint, lobe_run, lobe_eval
+- GET  /                         — Interactive playground, quick start, and API reference
+- GET  /health                   — Spine & runtime health JSON
+- GET  /status.json              — Machine-readable service & benchmark status
+- GET  /SKILL.md                 — Agent-first usage guide and hard rules
+- GET  /v1/lobe/list             — List all .lobe cartridges in R2 (with SHA-256, CRC32, rank, task)
+- GET  /v1/lobe/inspect?id=<id>  — Decode .lobe v2 binary header, spine_hash, CRC32 & hex
+- GET  /v1/lobe/download?id=<id> — Download raw .lobe v2 binary (application/octet-stream)
+- POST /v1/lobe/mint             — Create a ~33 KiB .lobe cartridge from { name?, task, examples?, rank? }
+- POST /v1/lobe/run              — Mount & stack 1–4 cartridges ({ prompt, lobes, max_tokens?, critic? })
+- POST /v1/lobe/eval             — Run deterministic eval cases and return a SHA-256 receipt
+- POST /v1/warm                  — Pre-warm all 19 Durable Objects
+- POST /v1/bench/critic          — Microbenchmark the sub-ms decode-step drift guard
+- POST /mcp                      — Streamable HTTP MCP server (tools: lobe_list, lobe_inspect, lobe_mint, lobe_run, lobe_eval; resources: lobe://skill, lobe://llms)
 
 ## Links
-- Live Workbench: https://lobe.customer0.dev
-- Public Spore:   https://spore.customer0.dev/acoyfellow/lobe
-- GitHub Mirror:  https://github.com/acoyfellow/lobe
-- Companion Labs: https://nemo.customer0.dev · https://catalog.customer0.dev
+- Live:    https://lobe.customer0.dev
+- Skill:   https://lobe.customer0.dev/SKILL.md
+- Spore:   https://spore.customer0.dev/acoyfellow/lobe
+- GitHub:  https://github.com/acoyfellow/lobe
 `;

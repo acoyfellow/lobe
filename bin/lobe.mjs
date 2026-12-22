@@ -1,87 +1,193 @@
 #!/usr/bin/env node
-// Agent-usable CLI for https://lobe.customer0.dev
+// Zero-dependency CLI for lobe (https://lobe.customer0.dev)
 import fs from "node:fs";
-import { inspectLobeBinary } from "../src/lobe.mjs";
+import path from "node:path";
+import { createLobe, DEFAULT_LOBE_URL } from "../src/client.mjs";
+import { inspectLobeBinary, sha256Hex } from "../src/lobe.mjs";
 
-const BASE = process.env.LOBE_URL || "https://lobe.customer0.dev";
-const [cmd, ...rest] = process.argv.slice(2);
+const VERSION = "2.0.0";
 
-async function req(path, opts = {}) {
-  const res = await fetch(`${BASE}${path}`, opts);
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-  return data;
+function usage(base) {
+  return `lobe v${VERSION} (endpoint: ${base})
+
+Usage:
+  lobe list
+  lobe inspect <id-or-file.lobe>
+  lobe download <id> [-o <file.lobe>]
+  lobe mint --task "<behavior>" [--name <slug>] [--examples "a,b"] [--rank <1..8>] [--system "<prompt>"]
+  lobe run [--lobes a,b] [--max-tokens <1..96>] [--no-critic] [--no-escalate] "<prompt>"
+  lobe eval [--lobes a,b] [--cases <file.json>]
+  lobe health
+  lobe warm
+  lobe bench [--iterations <n>]
+
+Global flags:
+  --url <base>     Override API base URL (default: $LOBE_URL or ${DEFAULT_LOBE_URL})
+  --compact        Single-line JSON output
+  -v, --version    Print version
+  -h, --help       Show this help`;
+}
+
+function parseGlobalFlags(argv) {
+  let baseUrl = process.env.LOBE_URL || DEFAULT_LOBE_URL;
+  let compact = false;
+  const rest = [];
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === "--url") {
+      baseUrl = argv[++i];
+      if (!baseUrl) throw new Error("--url requires a value");
+    } else if (a === "--compact") {
+      compact = true;
+    } else {
+      rest.push(a);
+    }
+  }
+  return { baseUrl, compact, rest };
+}
+
+function printJson(data, compact) {
+  console.log(compact ? JSON.stringify(data) : JSON.stringify(data, null, 2));
 }
 
 async function main() {
+  const { baseUrl, compact, rest } = parseGlobalFlags(process.argv.slice(2));
+  const [cmd, ...args] = rest;
+
   if (!cmd || cmd === "--help" || cmd === "-h") {
-    console.log(`lobe CLI (endpoint: ${BASE})
-Usage:
-  lobe list
-  lobe mint --name <slug> --task "<description>" [--examples "a,b"]
-  lobe run --lobes strict-json,code-regex "<prompt>"
-  lobe eval [--lobes math-json]
-  lobe inspect <id-or-file.lobe>`);
+    console.log(usage(baseUrl));
     return;
   }
+  if (cmd === "--version" || cmd === "-v") {
+    console.log(VERSION);
+    return;
+  }
+
+  const client = createLobe(baseUrl);
+
+  if (cmd === "health" || cmd === "status") {
+    printJson(await client.health(), compact);
+    return;
+  }
+
   if (cmd === "list") {
-    console.log(JSON.stringify(await req("/v1/lobe/list"), null, 2));
+    printJson(await client.list(), compact);
     return;
   }
+
+  if (cmd === "warm") {
+    printJson(await client.warm(), compact);
+    return;
+  }
+
+  if (cmd === "bench") {
+    let iterations = 10000;
+    for (let i = 0; i < args.length; i++) {
+      if (args[i] === "--iterations" || args[i] === "-n") iterations = Number(args[++i]);
+    }
+    printJson(await client.benchCritic(iterations), compact);
+    return;
+  }
+
   if (cmd === "inspect") {
-    const target = rest[0];
+    const target = args[0];
     if (!target) throw new Error("usage: lobe inspect <id-or-file.lobe>");
     if (fs.existsSync(target)) {
-      console.log(JSON.stringify(inspectLobeBinary(fs.readFileSync(target)), null, 2));
+      const bytes = new Uint8Array(fs.readFileSync(target));
+      const info = inspectLobeBinary(bytes);
+      const sha256 = await sha256Hex(bytes);
+      printJson({ ok: true, file: path.resolve(target), sha256, ...info }, compact);
     } else {
-      console.log(JSON.stringify(await req(`/v1/lobe/inspect?id=${encodeURIComponent(target)}`), null, 2));
+      printJson(await client.inspect(target), compact);
     }
     return;
   }
+
+  if (cmd === "download") {
+    const id = args[0];
+    if (!id || id.startsWith("-")) throw new Error("usage: lobe download <id> [-o <file.lobe>]");
+    let outFile = `${id}.lobe`;
+    for (let i = 1; i < args.length; i++) {
+      if (args[i] === "-o" || args[i] === "--out") outFile = args[++i];
+    }
+    const bytes = await client.download(id);
+    const info = inspectLobeBinary(bytes); // verifies magic + CRC32 locally
+    const sha256 = await sha256Hex(bytes);
+    fs.writeFileSync(outFile, bytes);
+    printJson({ ok: true, id, file: path.resolve(outFile), bytes: bytes.byteLength, crc32: info.crc32, sha256 }, compact);
+    return;
+  }
+
   if (cmd === "mint") {
-    let name, task, examples = [];
-    for (let i = 0; i < rest.length; i++) {
-      if (rest[i] === "--name") name = rest[++i];
-      else if (rest[i] === "--task") task = rest[++i];
-      else if (rest[i] === "--examples") examples = rest[++i].split(",").map(s => s.trim()).filter(Boolean);
+    let name;
+    let task;
+    let examples = [];
+    let rank;
+    let systemPrompt;
+    for (let i = 0; i < args.length; i++) {
+      if (args[i] === "--name") name = args[++i];
+      else if (args[i] === "--task") task = args[++i];
+      else if (args[i] === "--examples") examples = args[++i].split(",").map((s) => s.trim()).filter(Boolean);
+      else if (args[i] === "--rank") rank = Number(args[++i]);
+      else if (args[i] === "--system") systemPrompt = args[++i];
     }
-    const out = await req("/v1/lobe/mint", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ name, task, examples }),
-    });
-    console.log(JSON.stringify(out, null, 2));
+    if (!task) throw new Error('usage: lobe mint --task "<behavior>" [--name <slug>]');
+    const body = { name, task, examples };
+    if (rank !== undefined) body.rank = rank;
+    if (systemPrompt !== undefined) body.systemPrompt = systemPrompt;
+    printJson(await client.mint(body), compact);
     return;
   }
+
   if (cmd === "run") {
     let lobes = ["base"];
+    let max_tokens;
+    let critic = true;
+    let escalate_on_abort = true;
     const promptParts = [];
-    for (let i = 0; i < rest.length; i++) {
-      if (rest[i] === "--lobes") lobes = rest[++i].split(",").map(s => s.trim()).filter(Boolean);
-      else promptParts.push(rest[i]);
+    for (let i = 0; i < args.length; i++) {
+      if (args[i] === "--lobes" || args[i] === "-l") {
+        lobes = args[++i].split(",").map((s) => s.trim()).filter(Boolean);
+      } else if (args[i] === "--max-tokens" || args[i] === "-m") {
+        max_tokens = Number(args[++i]);
+      } else if (args[i] === "--no-critic") {
+        critic = false;
+      } else if (args[i] === "--no-escalate") {
+        escalate_on_abort = false;
+      } else {
+        promptParts.push(args[i]);
+      }
     }
-    const out = await req("/v1/lobe/run", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ prompt: promptParts.join(" "), lobes }),
-    });
-    console.log(JSON.stringify(out, null, 2));
+    const prompt = promptParts.join(" ").trim();
+    if (!prompt) throw new Error('usage: lobe run [--lobes strict-json,code-regex] "<prompt>"');
+    const body = { prompt, lobes, critic, escalate_on_abort };
+    if (max_tokens !== undefined) body.max_tokens = max_tokens;
+    printJson(await client.run(body), compact);
     return;
   }
+
   if (cmd === "eval") {
     let lobes = [];
-    for (let i = 0; i < rest.length; i++) {
-      if (rest[i] === "--lobes") lobes = rest[++i].split(",").map(s => s.trim()).filter(Boolean);
+    let cases;
+    for (let i = 0; i < args.length; i++) {
+      if (args[i] === "--lobes" || args[i] === "-l") {
+        lobes = args[++i].split(",").map((s) => s.trim()).filter(Boolean);
+      } else if (args[i] === "--cases") {
+        const file = args[++i];
+        cases = JSON.parse(fs.readFileSync(file, "utf8"));
+      }
     }
-    const out = await req("/v1/lobe/eval", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ lobes }),
-    });
-    console.log(JSON.stringify(out, null, 2));
+    const body = {};
+    if (lobes.length) body.lobes = lobes;
+    if (cases) body.cases = cases;
+    printJson(await client.eval(body), compact);
     return;
   }
-  throw new Error(`unknown command: ${cmd}`);
+
+  throw new Error(`unknown command: ${cmd}\nRun "lobe --help" for usage.`);
 }
 
-main().catch((e) => { console.error(e.message); process.exit(1); });
+main().catch((e) => {
+  console.error(e.message);
+  process.exit(1);
+});

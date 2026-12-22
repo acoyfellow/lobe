@@ -1,7 +1,9 @@
+export const MCP_PROTOCOL_VERSION = "2025-03-26";
+
 export const MCP_TOOLS = [
   {
     name: "lobe_list",
-    description: "List all available .lobe binary cartridges stored in R2 (both built-in and minted) with size, SHA-256/CRC32, rank, and spine hash.",
+    description: "List all available .lobe cartridges in R2 with size, SHA-256, CRC32, rank, task, and spine hash.",
     inputSchema: {
       type: "object",
       properties: {},
@@ -9,62 +11,94 @@ export const MCP_TOOLS = [
     },
   },
   {
+    name: "lobe_inspect",
+    description: "Inspect a .lobe v2 binary cartridge header, spine_hash, rank, biases, critic thresholds, CRC32, SHA-256, and hex preview.",
+    inputSchema: {
+      type: "object",
+      required: ["id"],
+      properties: {
+        id: {
+          type: "string",
+          description: "Cartridge ID to inspect (e.g. 'strict-json', 'code-regex').",
+        },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
     name: "lobe_mint",
-    description: "Synthesize a fresh .lobe v2 binary adapter cartridge from a task description and optional examples, persist to R2, and return { lobeId, sha256, bytes, spine }.",
+    description: "Create a ~33 KiB .lobe v2 cartridge from a task description and optional examples, save it to R2, and return { lobeId, sha256, bytes, crc32, spine }.",
     inputSchema: {
       type: "object",
       required: ["task"],
       properties: {
-        name: { type: "string", description: "Optional slug name for the cartridge (e.g. 'strict-json', 'sql-lite')." },
-        task: { type: "string", description: "Domain rule or task description to compile into the .lobe cartridge." },
+        name: { type: "string", description: "Optional lowercase slug for the cartridge (e.g. 'sql-lite')." },
+        task: { type: "string", description: "Exact behavior or output contract to compile into the cartridge." },
         examples: {
           type: "array",
-          description: "Optional output examples used to derive sparse head logit biases.",
+          description: "Optional 1–8 example outputs used to derive sparse token biases.",
           items: { type: "string" },
         },
         systemPrompt: { type: "string", description: "Optional explicit concise system directive." },
-        rank: { type: "number", description: "Low-rank hidden-state delta rank (1..8, default 2)." },
+        rank: { type: "number", minimum: 1, maximum: 8, description: "Low-rank delta rank (1..8, default 2)." },
       },
     },
   },
   {
     name: "lobe_run",
-    description: "Mount and stack 1..N .lobe cartridges onto the frozen 19-DO LFM2-1.2B spine and run real Wasm-SIMD inference with the 1.3 us/tok Logit-Surprise / JEPA critic trace and early-abort guard.",
+    description: "Mount and stack 1–4 .lobe cartridges onto the warm LFM2-1.2B Durable Object model and run inference with the sub-ms drift guard.",
     inputSchema: {
       type: "object",
       required: ["prompt"],
       properties: {
-        prompt: { type: "string", description: "User prompt to run on the frozen 19-DO spine." },
+        prompt: { type: "string", description: "User prompt to run." },
         lobes: {
           type: "array",
+          maxItems: 4,
           items: { type: "string" },
-          description: "Ordered list of .lobe cartridge IDs to stack (e.g. ['strict-json', 'code-regex']).",
+          description: "Ordered list of 1–4 cartridge IDs to stack (e.g. ['strict-json', 'code-regex']) or ['base'].",
         },
-        lobe: { type: "string", description: "Single .lobe ID shorthand (alternative to lobes[])." },
-        max_tokens: { type: "number", description: "Max decode tokens (default 24, max 96)." },
-        critic: { type: "boolean", description: "Enable <1 ms Logit-Surprise / JEPA critic (default true)." },
-        escalate_on_abort: { type: "boolean", description: "Auto-escalate if critic aborts early (default true)." },
+        lobe: { type: "string", description: "Single cartridge ID shorthand (alternative to lobes[])." },
+        max_tokens: { type: "number", minimum: 1, maximum: 96, description: "Max decode tokens (default 24, max 96)." },
+        critic: { type: "boolean", description: "Enable early-stop drift guard (default true)." },
+        escalate_on_abort: { type: "boolean", description: "Auto-swap to a matching cartridge if base aborts early (default true)." },
       },
     },
   },
   {
     name: "lobe_eval",
-    description: "Run deterministic parity + critic drift evaluation across one or more .lobe cartridges on the frozen 19-DO spine and return a SHA-256 verifiable receipt.",
+    description: "Evaluate one or more .lobe cartridges (defaults to the math-arithmetic check or custom cases) and return a SHA-256 receipt.",
     inputSchema: {
       type: "object",
       properties: {
         lobes: {
           type: "array",
+          maxItems: 4,
           items: { type: "string" },
-          description: "Cartridge stack to evaluate (defaults to verified 3-case suite).",
+          description: "Cartridge stack to evaluate (defaults to ['math-json']).",
         },
         cases: {
           type: "array",
-          description: "Optional custom eval cases: [{ name, prompt, lobes, verifier }].",
+          description: "Optional custom eval cases (up to 5): [{ name, prompt, lobes, max_tokens, verifier }].",
           items: { type: "object" },
         },
       },
     },
+  },
+];
+
+export const MCP_RESOURCES = [
+  {
+    uri: "lobe://skill",
+    name: "SKILL.md",
+    description: "Agent-first guide and hard rules for using lobe.",
+    mimeType: "text/markdown",
+  },
+  {
+    uri: "lobe://llms",
+    name: "llms.txt",
+    description: "Concise service, endpoint, and MCP overview for lobe.customer0.dev.",
+    mimeType: "text/plain",
   },
 ];
 
@@ -76,11 +110,90 @@ function jsonRpcErr(id, code, message) {
   return { jsonrpc: "2.0", id: id ?? null, error: { code, message } };
 }
 
+async function handleSingleRpc(msg, handlers) {
+  if (!msg || typeof msg !== "object" || msg.jsonrpc !== "2.0" || typeof msg.method !== "string") {
+    return jsonRpcErr(msg?.id ?? null, -32600, "Invalid Request");
+  }
+
+  const { id, method, params = {} } = msg;
+
+  // Notifications have no id and expect no response body
+  if (method === "notifications/initialized" || method === "notifications/cancelled") {
+    return null;
+  }
+
+  if (method === "ping") {
+    return jsonRpcOk(id, {});
+  }
+
+  if (method === "initialize") {
+    return jsonRpcOk(id, {
+      protocolVersion: MCP_PROTOCOL_VERSION,
+      capabilities: {
+        tools: { listChanged: false },
+        resources: { listChanged: false },
+      },
+      serverInfo: { name: "lobe", version: "2.0.0" },
+    });
+  }
+
+  if (method === "tools/list") {
+    return jsonRpcOk(id, { tools: MCP_TOOLS });
+  }
+
+  if (method === "resources/list") {
+    return jsonRpcOk(id, { resources: MCP_RESOURCES });
+  }
+
+  if (method === "resources/read") {
+    const uri = String(params?.uri || "");
+    if (uri === "lobe://skill" && typeof handlers.readSkill === "function") {
+      return jsonRpcOk(id, {
+        contents: [{ uri, mimeType: "text/markdown", text: handlers.readSkill() }],
+      });
+    }
+    if (uri === "lobe://llms" && typeof handlers.readLlms === "function") {
+      return jsonRpcOk(id, {
+        contents: [{ uri, mimeType: "text/plain", text: handlers.readLlms() }],
+      });
+    }
+    return jsonRpcErr(id, -32602, `Unknown resource: ${uri}`);
+  }
+
+  if (method === "tools/call") {
+    const toolName = String(params?.name || "");
+    const args = params?.arguments || {};
+    try {
+      let result;
+      if (toolName === "lobe_list") result = await handlers.list(args);
+      else if (toolName === "lobe_inspect") result = await handlers.inspect(args);
+      else if (toolName === "lobe_mint") result = await handlers.mint(args);
+      else if (toolName === "lobe_run") result = await handlers.run(args);
+      else if (toolName === "lobe_eval") result = await handlers.evaluate(args);
+      else {
+        return jsonRpcErr(id, -32601, `Unknown tool: ${toolName}`);
+      }
+      return jsonRpcOk(id, {
+        content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
+        structuredContent: result,
+      });
+    } catch (e) {
+      return jsonRpcOk(id, {
+        isError: true,
+        content: [{ type: "text", text: `Error: ${e?.message || String(e)}` }],
+      });
+    }
+  }
+
+  return jsonRpcErr(id, -32601, `Method not found: ${method}`);
+}
+
 export async function handleMcpRequest(request, handlers) {
-  const cors = {
+  const headers = {
     "access-control-allow-origin": "*",
     "access-control-allow-methods": "GET, POST, OPTIONS",
-    "access-control-allow-headers": "content-type, authorization, mcp-session-id",
+    "access-control-allow-headers": "content-type, authorization, mcp-session-id, mcp-protocol-version",
+    "mcp-protocol-version": MCP_PROTOCOL_VERSION,
   };
 
   if (request.method === "GET") {
@@ -88,75 +201,43 @@ export async function handleMcpRequest(request, handlers) {
       {
         server: "lobe-mcp",
         version: "2.0.0",
-        protocolVersion: "2025-03-26",
+        protocolVersion: MCP_PROTOCOL_VERSION,
         endpoint: "https://lobe.customer0.dev/mcp",
         tools: MCP_TOOLS.map((t) => ({ name: t.name, description: t.description })),
+        resources: MCP_RESOURCES.map((r) => ({ uri: r.uri, name: r.name, mimeType: r.mimeType })),
       },
-      { headers: cors }
+      { headers }
     );
+  }
+
+  if (request.method !== "POST") {
+    return Response.json(jsonRpcErr(null, -32600, "Method not allowed"), {
+      status: 405,
+      headers: { ...headers, allow: "GET, POST, OPTIONS" },
+    });
   }
 
   let body;
   try {
     body = await request.json();
   } catch {
-    return Response.json(jsonRpcErr(null, -32700, "Parse error"), { status: 400, headers: cors });
+    return Response.json(jsonRpcErr(null, -32700, "Parse error"), { status: 400, headers });
   }
 
-  const { id, method, params = {} } = body || {};
-
-  if (method === "notifications/initialized") {
-    return new Response(null, { status: 204, headers: cors });
-  }
-
-  if (method === "ping") {
-    return Response.json(jsonRpcOk(id, {}), { headers: cors });
-  }
-
-  if (method === "initialize") {
-    return Response.json(
-      jsonRpcOk(id, {
-        protocolVersion: "2025-03-26",
-        capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: "lobe", version: "2.0.0" },
-      }),
-      { headers: cors }
-    );
-  }
-
-  if (method === "tools/list") {
-    return Response.json(jsonRpcOk(id, { tools: MCP_TOOLS }), { headers: cors });
-  }
-
-  if (method === "tools/call") {
-    const toolName = String(params.name || "");
-    const args = params.arguments || {};
-    try {
-      let result;
-      if (toolName === "lobe_list") result = await handlers.list(args);
-      else if (toolName === "lobe_mint") result = await handlers.mint(args);
-      else if (toolName === "lobe_run") result = await handlers.run(args);
-      else if (toolName === "lobe_eval") result = await handlers.evaluate(args);
-      else {
-        return Response.json(jsonRpcErr(id, -32601, `Unknown tool: ${toolName}`), { headers: cors });
-      }
-      return Response.json(
-        jsonRpcOk(id, {
-          content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
-          structuredContent: result,
-        }),
-        { headers: cors }
-      );
-    } catch (e) {
-      return Response.json(
-        jsonRpcOk(id, {
-          isError: true,
-          content: [{ type: "text", text: `Error: ${e?.message || String(e)}` }],
-        }),
-        { headers: cors }
-      );
+  if (Array.isArray(body)) {
+    if (!body.length) {
+      return Response.json(jsonRpcErr(null, -32600, "Invalid Request"), { status: 400, headers });
     }
+    const out = [];
+    for (const item of body) {
+      const res = await handleSingleRpc(item, handlers);
+      if (res !== null) out.push(res);
+    }
+    if (!out.length) return new Response(null, { status: 204, headers });
+    return Response.json(out, { headers });
   }
 
-  return Response.json(jsonRpcErr(id, -32601, `Method not found: ${method}`), { headers: cors });
+  const res = await handleSingleRpc(body, handlers);
+  if (res === null) return new Response(null, { status: 204, headers });
+  return Response.json(res, { headers });
 }

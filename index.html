@@ -450,7 +450,7 @@
 
     <section id="try">
       <h2>Try it</h2>
-      <p class="sub">Pick 1 or 2 cartridges to stack on the warm model, enter a prompt, and run it live on SPORE.</p>
+      <p class="sub">Pick 1 or 2 cartridges to stack on the warm model, enter a prompt, and run it live on EDGE.</p>
 
       <div class="play-card">
         <label class="fld">Cartridges (click to toggle stack)</label>
@@ -494,7 +494,7 @@
 
     <section id="api">
       <h2>API &amp; MCP</h2>
-      <p class="sub">Four endpoints. Zero SDK lock-in. Works from curl, Workers, Node, or any MCP client.</p>
+      <p class="sub">Zero SDK lock-in. Works from curl, Workers, Node, CLI, or any MCP client. Also exposes <code>GET /v1/lobe/list</code>, <code>inspect</code>, and <code>download</code>.</p>
 
       <div class="api-list">
         <div class="api-item">
@@ -517,7 +517,7 @@
 
         <div class="api-item">
           <p class="api-route">POST /mcp</p>
-          <p class="api-desc">Streamable HTTP MCP server exposing <code>lobe_list</code>, <code>lobe_mint</code>, <code>lobe_run</code>, and <code>lobe_eval</code>.</p>
+          <p class="api-desc">Streamable HTTP MCP server exposing <code>lobe_list</code>, <code>lobe_inspect</code>, <code>lobe_mint</code>, <code>lobe_run</code>, and <code>lobe_eval</code>.</p>
           <pre class="api-ex">{"jsonrpc":"2.0","id":1,"method":"tools/list"}</pre>
         </div>
       </div>
@@ -525,7 +525,7 @@
   </main>
 
   <footer>
-    <div>lobe · MIT · SPORE</div>
+    <div>lobe · MIT · EDGE</div>
     <div style="display:flex;flex-wrap:wrap;gap:14px;">
       <a href="https://github.com/acoyfellow/lobe" target="_blank" rel="noreferrer">GitHub</a>
       <a href="https://spore.customer0.dev/acoyfellow/lobe" target="_blank" rel="noreferrer">Spore</a>
@@ -586,7 +586,7 @@ function renderPills() {
 
 async function loadList() {
   try {
-    const res = await fetch((location.hostname==="lobe.customer0.dev"?"":"https://lobe.customer0.dev")+"/v1/lobe/list");
+    const res = await fetch("/v1/lobe/list");
     if (!res.ok) return;
     const d = await res.json();
     if (Array.isArray(d.lobes) && d.lobes.length) {
@@ -602,7 +602,7 @@ document.getElementById("btnRun").addEventListener("click", async (e) => {
   btn.textContent = "Running...";
   outBox.textContent = "Running...";
   try {
-    const res = await fetch((location.hostname==="lobe.customer0.dev"?"":"https://lobe.customer0.dev")+"/v1/lobe/run", {
+    const res = await fetch("/v1/lobe/run", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
@@ -641,7 +641,7 @@ document.getElementById("btnMint").addEventListener("click", async (e) => {
   btn.disabled = true;
   msg.textContent = "Minting...";
   try {
-    const res = await fetch((location.hostname==="lobe.customer0.dev"?"":"https://lobe.customer0.dev")+"/v1/lobe/mint", {
+    const res = await fetch("/v1/lobe/mint", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ name: name || undefined, task }),
@@ -662,7 +662,7 @@ document.getElementById("btnMint").addEventListener("click", async (e) => {
 renderPills();
 loadList();
 if ("serviceWorker" in navigator) {
-  if(location.hostname==="lobe.customer0.dev")navigator.serviceWorker.register("/sw.js").catch(() => {});
+  navigator.serviceWorker.register("/sw.js").catch(() => {});
 }
 </script>
 </body>

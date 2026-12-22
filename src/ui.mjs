@@ -495,7 +495,7 @@ export function renderLobeUi(colo = "EDGE") {
 
     <section id="api">
       <h2>API &amp; MCP</h2>
-      <p class="sub">Four endpoints. Zero SDK lock-in. Works from curl, Workers, Node, or any MCP client.</p>
+      <p class="sub">Zero SDK lock-in. Works from curl, Workers, Node, CLI, or any MCP client. Also exposes <code>GET /v1/lobe/list</code>, <code>inspect</code>, and <code>download</code>.</p>
 
       <div class="api-list">
         <div class="api-item">
@@ -518,7 +518,7 @@ export function renderLobeUi(colo = "EDGE") {
 
         <div class="api-item">
           <p class="api-route">POST /mcp</p>
-          <p class="api-desc">Streamable HTTP MCP server exposing <code>lobe_list</code>, <code>lobe_mint</code>, <code>lobe_run</code>, and <code>lobe_eval</code>.</p>
+          <p class="api-desc">Streamable HTTP MCP server exposing <code>lobe_list</code>, <code>lobe_inspect</code>, <code>lobe_mint</code>, <code>lobe_run</code>, and <code>lobe_eval</code>.</p>
           <pre class="api-ex">{"jsonrpc":"2.0","id":1,"method":"tools/list"}</pre>
         </div>
       </div>

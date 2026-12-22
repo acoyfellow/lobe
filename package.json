@@ -2,10 +2,20 @@
   "name": "@acoyfellow/lobe",
   "version": "2.0.0",
   "type": "module",
-  "description": "Stackable .lobe binary adapter cartridges on one frozen 19-DO LFM2-1.2B Cloudflare Durable Object spine + <1 ms Logit-Surprise / JEPA critic + MCP server",
-  "main": "src/lobe.mjs",
+  "description": "Hot-swappable .lobe binary cartridges for models on Cloudflare Durable Objects — HTTP API, JS client, CLI, and MCP server.",
+  "main": "src/index.mjs",
+  "exports": {
+    ".": "./src/index.mjs",
+    "./client": "./src/client.mjs",
+    "./codec": "./src/lobe.mjs",
+    "./critic": "./src/critic.mjs"
+  },
   "bin": {
     "lobe": "bin/lobe.mjs"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "sync:docs": "node scripts/sync-docs.mjs"
   },
   "homepage": "https://lobe.customer0.dev",
   "repository": "https://github.com/acoyfellow/lobe",

@@ -1,4 +1,4 @@
-// Sub-millisecond (<1 ms/tok) Mid-Stream Logit-Surprise / Entropy / JEPA Latent Critic.
+// Sub-millisecond (<1 ms/tok) Mid-Stream Logit-Surprise / Entropy / Latent Critic.
 // Zero-allocation hot loop inside the Cloudflare DO decode step.
 
 export const DEFAULT_CRITIC_CONFIG = {
@@ -10,16 +10,38 @@ export const DEFAULT_CRITIC_CONFIG = {
   emaAlpha: 0.45,              // EMA smoothing factor
   lowProbThreshold: 0.35,      // top-1 prob collapse threshold
   lowProbStreakMax: 2,         // consecutive low-prob tokens before abort
-  jepaEnergyMax: 0.92,         // JEPA latent cosine-distance drift ceiling
-  jepaSurpriseMin: 1.15,       // paired surprisal floor for JEPA abort
+  jepaEnergyMax: 0.92,         // latent cosine-distance drift ceiling
+  jepaSurpriseMin: 1.15,       // paired surprisal floor for latent drift abort
   repeatNgramMax: 2,           // abort when any 2/3/4-gram repeats >= 2x consecutively
 };
 
+function normalizeCriticConfig(config = {}) {
+  const c = { ...config };
+  // Map .lobe cartridge header keys to StreamCritic config keys
+  if (typeof c.maxEntropy === "number" && c.entropySpikeMax === undefined) {
+    c.entropySpikeMax = c.maxEntropy;
+  }
+  if (typeof c.emaEntropy === "number" && c.entropyEmaMax === undefined) {
+    c.entropyEmaMax = c.emaEntropy;
+  }
+  if (typeof c.jepaMaxEnergy === "number" && c.jepaEnergyMax === undefined) {
+    c.jepaEnergyMax = c.jepaMaxEnergy;
+  }
+  if (typeof c.repN === "number" && c.repeatNgramMax === undefined) {
+    c.repeatNgramMax = c.repN;
+  }
+  return c;
+}
+
 export class StreamCritic {
   constructor(config = {}, jepaCentroid = null, jepaDim = 64) {
-    this.cfg = { ...DEFAULT_CRITIC_CONFIG, ...config };
+    const normalized = normalizeCriticConfig(config);
+    const centroidInput = jepaCentroid || normalized.jepaCentroid || null;
+    delete normalized.jepaCentroid;
+
+    this.cfg = { ...DEFAULT_CRITIC_CONFIG, ...normalized };
     this.jepaDim = jepaDim;
-    this.centroid = jepaCentroid && jepaCentroid.length === jepaDim ? jepaCentroid : null;
+    this.centroid = centroidInput && centroidInput.length === jepaDim ? centroidInput : null;
     this.prevLatent = new Float32Array(jepaDim);
     this.currLatent = new Float32Array(jepaDim);
     this.hasPrev = false;
@@ -47,7 +69,7 @@ export class StreamCritic {
     return out;
   }
 
-  // JEPA-style latent trajectory prediction energy:
+  // Latent trajectory prediction energy:
   // h_hat_t = normalize(0.7 * h_{t-1} + 0.3 * c_lobe)
   // E_jepa  = 1 - cos(h_t, h_hat_t) in [0, 2]
   computeJepaEnergy(xArr) {
@@ -97,7 +119,7 @@ export class StreamCritic {
     if (L >= 4 && r[L - 1] === r[L - 2] && r[L - 2] === r[L - 3] && r[L - 3] === r[L - 4]) {
       return { loop: true, n: 1 };
     }
-    // Check 2, 3, 4-gram repeating 2x consecutively (3 occurrences for 2-gram, 2 for 3/4-gram)
+    // Check 2, 3, 4-gram repeating consecutively (3 occurrences for 2-gram, 2 for 3/4-gram)
     for (let n = 2; n <= 4; n++) {
       const reps = n === 2 ? 3 : 2;
       if (L < n * reps) continue;

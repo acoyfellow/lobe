@@ -10,16 +10,18 @@ MCP Endpoint (Streamable HTTP): `https://lobe.customer0.dev/mcp`
 1. Always pass `Content-Type: application/json` on `POST` requests.
 2. Always call `GET /v1/lobe/list` (or MCP `lobe_list`) before minting — reuse an existing cartridge if one fits.
 3. Stack multiple behaviors by passing an array: `"lobes": ["strict-json", "code-regex"]`.
-4. Never pass more than 4 cartridges in `lobes`.
-5. Keep `max_tokens` between `8` and `64` for fast, low-cost runs.
+4. Never pass more than 4 cartridges in `lobes` (API returns HTTP 400).
+5. Keep `max_tokens` between `8` and `64` for fast, low-cost runs (hard cap `96`).
 
-## 1. List Cartridges
+## 1. List & Inspect Cartridges
 
 ```bash
 curl -s https://lobe.customer0.dev/v1/lobe/list
+curl -s "https://lobe.customer0.dev/v1/lobe/inspect?id=strict-json"
+curl -sL "https://lobe.customer0.dev/v1/lobe/download?id=strict-json" -o strict-json.lobe
 ```
 
-Returns `{ "ok": true, "lobes": [{ "id": "strict-json", "bytes": 33532, "rank": 2, "task": "..." }] }`.
+`list` returns `{ "ok": true, "lobes": [{ "id", "bytes", "rank", "sha256", "crc32", "task", "spineHash" }] }`.
 
 ## 2. Mint a Cartridge
 
@@ -32,7 +34,9 @@ curl -s https://lobe.customer0.dev/v1/lobe/mint \
 Schema:
 - `name` (optional string, lowercase slug): cartridge ID
 - `task` (required string): exact output contract
-- `examples` (optional string[]): 1–3 example outputs
+- `examples` (optional string[]): 1–8 example outputs
+- `rank` (optional integer `1..8`, default `2`)
+- `systemPrompt` (optional string): explicit concise directive
 
 ## 3. Stack & Run
 
@@ -45,8 +49,9 @@ curl -s https://lobe.customer0.dev/v1/lobe/run \
 Schema:
 - `lobes` (required string[]): 1–4 cartridge IDs (or `["base"]`)
 - `prompt` (required string): user prompt
-- `max_tokens` (optional number, default `24`): `8..64`
+- `max_tokens` (optional number, default `24`): `1..96` (prefer `8..64`)
 - `critic` (optional boolean, default `true`): early-stop drift guard
+- `escalate_on_abort` (optional boolean, default `true`): auto-swap if `base` aborts early
 
 ## 4. Eval a Cartridge
 
@@ -60,7 +65,8 @@ Returns `{ "ok": true, "passed": 1, "total": 1, "receiptSha256": "..." }`.
 
 ## 5. Call via MCP (`POST /mcp`)
 
-Tools: `lobe_list`, `lobe_mint`, `lobe_run`, `lobe_eval`.
+Tools: `lobe_list`, `lobe_inspect`, `lobe_mint`, `lobe_run`, `lobe_eval`.
+Resources: `lobe://skill`, `lobe://llms`.
 
 ```bash
 curl -s https://lobe.customer0.dev/mcp \
