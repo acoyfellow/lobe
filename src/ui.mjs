@@ -80,6 +80,16 @@ export function renderLobeUi(colo = "EDGE") {
     overflow-x: clip;
   }
   a { color: inherit; }
+  .brand, .nav a, footer a, .theme-btn, .copy-btn, details.mint summary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 28px;
+    min-height: 28px;
+  }
+  .nav a, footer a { padding: 4px 6px; border-radius: 5px; }
+  .copy-btn { padding: 4px 10px; }
+  .theme-btn { padding: 4px 12px; }
   code, pre, .mono { font-family: var(--mono); overflow-wrap: anywhere; word-break: break-word; }
   button { font-family: inherit; cursor: pointer; touch-action: manipulation; }
   :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
