@@ -207,9 +207,10 @@ export function decodeLobe(input) {
 }
 
 // Multi-cartridge composition on the same frozen spine:
-// sums low-rank deltas, merges sparse head logit biases, averages JEPA centroids,
+// scales stacked low-rank deltas and sparse biases by 1/N by default (scaleMode: "mean")
+// to prevent activation norm blow-up when stacking cartridges, averages JEPA centroids,
 // concatenates concise system directives, and takes the strictest critic envelope.
-export function composeLobes(lobes) {
+export function composeLobes(lobes, opts = {}) {
   const valid = (lobes || []).filter((l) => l && l.name && l.name !== "base");
   if (!valid.length) {
     return {
@@ -219,6 +220,8 @@ export function composeLobes(lobes) {
       spineHash: DEFAULT_SPINE_HASH,
       hiddenDim: DEFAULT_HIDDEN_DIM,
       totalRank: 0,
+      scaleMode: opts.scale === "sum" ? "sum" : "mean",
+      deltaScale: 1,
       deltas: [],
       biasIds: new Uint32Array(0),
       biasVals: new Float32Array(0),
@@ -244,6 +247,10 @@ export function composeLobes(lobes) {
     repN: 3,
     jepaMaxEnergy: Infinity,
   };
+  const scaleMode = opts.scale === "sum" ? "sum" : "mean";
+  const deltaCount = valid.filter((l) => l.rank > 0 && l.loraA && l.loraB).length;
+  const deltaScale = scaleMode === "mean" && deltaCount > 1 ? 1 / deltaCount : 1;
+  const biasScale = scaleMode === "mean" && valid.length > 1 ? 1 / valid.length : 1;
   let totalRank = 0;
   let totalBytes = 0;
 
@@ -251,12 +258,12 @@ export function composeLobes(lobes) {
     totalBytes += l.bytes || 0;
     if (l.rank > 0 && l.loraA && l.loraB) {
       totalRank += l.rank;
-      deltas.push({ rank: l.rank, alpha: l.alpha ?? 0.08, loraA: l.loraA, loraB: l.loraB });
+      deltas.push({ rank: l.rank, alpha: (l.alpha ?? 0.08) * deltaScale, loraA: l.loraA, loraB: l.loraB });
     }
     if (l.biasIds && l.biasVals) {
       for (let i = 0; i < l.biasIds.length; i++) {
         const id = l.biasIds[i];
-        const next = (biasMap.get(id) || 0) + l.biasVals[i];
+        const next = (biasMap.get(id) || 0) + l.biasVals[i] * biasScale;
         biasMap.set(id, Math.max(-6.0, Math.min(6.0, next)));
       }
     }
@@ -302,6 +309,8 @@ export function composeLobes(lobes) {
     spineHash: valid[0].spineHash || DEFAULT_SPINE_HASH,
     hiddenDim: H,
     totalRank,
+    scaleMode,
+    deltaScale,
     deltas,
     biasIds,
     biasVals,

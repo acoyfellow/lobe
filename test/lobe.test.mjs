@@ -147,11 +147,19 @@ test("codec: mint -> encode -> decode -> inspect -> compose round-trip & CRC32 t
   bad[25] ^= 0xff;
   assert.throws(() => decodeLobe(bad), /crc32 mismatch/i);
 
-  // Compose 2 cartridges
+  // Compose 2 cartridges (default 1/N mean normalization prevents norm blow-up)
   const composed = composeLobes([d1, d2]);
   assert.equal(composed.name, "strict-json+code-regex");
   assert.equal(composed.totalRank, 4);
+  assert.equal(composed.scaleMode, "mean");
+  assert.equal(composed.deltaScale, 0.5);
   assert.equal(composed.deltas.length, 2);
+  assert.equal(composed.deltas[0].alpha, (d1.alpha ?? 0.08) * 0.5);
+
+  const composedSum = composeLobes([d1, d2], { scale: "sum" });
+  assert.equal(composedSum.scaleMode, "sum");
+  assert.equal(composedSum.deltaScale, 1);
+  assert.equal(composedSum.deltas[0].alpha, d1.alpha ?? 0.08);
 
   const hidden = new Float32Array(2048).fill(1.0);
   applyComposedDeltas(hidden, composed);
