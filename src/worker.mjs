@@ -248,6 +248,9 @@ export default {
     if (url.pathname === "/sitemap.xml") {
       return new Response(SITEMAP_XML, { headers: { "content-type": "application/xml; charset=utf-8" } });
     }
+    if (url.pathname === "/SKILL.md" || url.pathname === "/skill.md") {
+      return new Response(SKILL_MD, { headers: { "content-type": "text/markdown; charset=utf-8", "cache-control": "public, max-age=300", "access-control-allow-origin": "*" } });
+    }
     if (url.pathname === "/llms.txt") {
       return new Response(LLMS_TXT, { headers: { "content-type": "text/plain; charset=utf-8" } });
     }
