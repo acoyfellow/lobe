@@ -1,3 +1,6 @@
+import lobeGuardWasm from "./lobe_guard.wasm";
+import { registerBundledBloodGuard } from "./blood_guard.mjs";
+registerBundledBloodGuard(lobeGuardWasm);
 import {
   LfmTrunk0DO, LfmTrunk1DO, LfmTrunk2DO, LfmTrunk3DO,
   LfmTrunk4DO, LfmTrunk5DO, LfmTrunk6DO, LfmTrunk7DO,
