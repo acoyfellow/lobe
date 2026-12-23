@@ -183,9 +183,12 @@ export async function runLobeStack(env, coord, body) {
   const escalateOnAbort = body?.escalate_on_abort !== false;
   const verifier = normalizeVerifySpec(body?.verify, body?.verifier, prompt);
 
-  const rawBestOf = body?.best_of === undefined ? (body?.verify ? 4 : 1) : Number(body.best_of);
+  const isAutoBestOf = body?.best_of === "auto" || Boolean(body?.adaptive);
+  const rawBestOf = isAutoBestOf
+    ? 4
+    : (body?.best_of === undefined ? (body?.verify ? 4 : 1) : Number(body.best_of));
   if (!Number.isInteger(rawBestOf) || rawBestOf < 1 || rawBestOf > 4) {
-    throw new HttpError(400, "best_of must be an integer between 1 and 4");
+    throw new HttpError(400, "best_of must be 'auto' or an integer between 1 and 4");
   }
   const bestOf = rawBestOf;
   const repairEnabled = body?.repair !== undefined ? Boolean(body.repair) : Boolean(body?.verify);
@@ -221,13 +224,35 @@ export async function runLobeStack(env, coord, body) {
   }
 
   let ver = verifier ? runDeterministicCheck(finalText, verifier) : { applied: false, passed: true, detail: "none" };
+  let bloodGuard = null;
+  let primaryCriticCode = 0;
+  try {
+    const guard = await getDefaultBloodGuard();
+    const trace = Array.isArray(primary.criticTrace) ? primary.criticTrace : [];
+    for (const step of trace) {
+      const c = guard.criticStep(step.step ?? 0, step.entropy ?? 0, step.margin ?? 1, step.surprise ?? 0);
+      if (c > primaryCriticCode) primaryCriticCode = c;
+    }
+    const jsonFramed = verifier && verifier.type === "json" ? guard.validateJsonBytes(finalText) : null;
+    bloodGuard = {
+      engine: guard.engine,
+      imports: guard.imports,
+      wasmBytes: guard.bytes,
+      criticCode: primaryCriticCode,
+      jsonFramed,
+    };
+  } catch {}
+
+  const adaptiveEarlyExit = isAutoBestOf && ver.passed && primaryCriticCode === 0 && !primary.abortedEarly;
+  const criticEscalated = isAutoBestOf && !adaptiveEarlyExit && ver.passed && (primaryCriticCode !== 0 || primary.abortedEarly);
   let bestOfReceipt = null;
 
-  if (bestOf > 1 || (verifier && repairEnabled)) {
+  if (bestOf > 1 || isAutoBestOf || (verifier && repairEnabled)) {
     const candidates = [{
       index: 0,
       temperature: baseTemp,
       passed: Boolean(ver.passed),
+      criticCode: primaryCriticCode,
       detail: ver.detail,
       tokens: primary.tokens,
       wallMs: Math.round(primary.totalMs || 0),
@@ -236,7 +261,7 @@ export async function runLobeStack(env, coord, body) {
     let winningIndex = ver.passed ? 0 : -1;
     let repaired = false;
 
-    if (!ver.passed && bestOf > 1) {
+    if ((!ver.passed || criticEscalated) && bestOf > 1 && !adaptiveEarlyExit) {
       for (let i = 1; i < bestOf; i++) {
         const temp = BEST_OF_TEMPS[i] ?? 0.7;
         const cand = await coord.generate(prompt, {
@@ -300,7 +325,10 @@ export async function runLobeStack(env, coord, body) {
     }
 
     bestOfReceipt = {
-      requested: bestOf,
+      requested: isAutoBestOf ? "auto" : bestOf,
+      adaptive: isAutoBestOf,
+      adaptiveEarlyExit,
+      criticEscalated,
       attempts: candidates.length,
       winningIndex,
       repaired,
@@ -308,24 +336,12 @@ export async function runLobeStack(env, coord, body) {
     };
   }
 
-  let bloodGuard = null;
-  try {
-    const guard = await getDefaultBloodGuard();
-    const lastTrace = Array.isArray(primary.criticTrace) && primary.criticTrace.length
-      ? primary.criticTrace[primary.criticTrace.length - 1]
-      : null;
-    const criticCode = lastTrace
-      ? guard.criticStep(lastTrace.step ?? 0, lastTrace.entropy ?? 0, lastTrace.margin ?? 1, lastTrace.surprise ?? 0)
-      : 0;
-    const jsonFramed = verifier && verifier.type === "json" ? guard.validateJsonBytes(finalText) : null;
-    bloodGuard = {
-      engine: guard.engine,
-      imports: guard.imports,
-      wasmBytes: guard.bytes,
-      criticCode,
-      jsonFramed,
-    };
-  } catch {}
+  if (bloodGuard && verifier && verifier.type === "json") {
+    try {
+      const guard = await getDefaultBloodGuard();
+      bloodGuard.jsonFramed = guard.validateJsonBytes(finalText);
+    } catch {}
+  }
 
   return {
     ok: true,
