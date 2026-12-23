@@ -1,0 +1,7 @@
+Package {
+    name: "lobe_guard",
+    version: "0.1.0",
+    ffi: Ffi {
+        symbols: ["lobe_critic_step", "lobe_validate_ragged", "lobe_validate_json_bytes"],
+    },
+}

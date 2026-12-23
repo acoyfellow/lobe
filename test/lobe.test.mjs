@@ -1,3 +1,4 @@
+import { DEFAULT_BLOOD_GUARD_B64, b64ToUint8, verifyZeroImportWasm, instantiateBloodGuard } from "../src/blood_guard.mjs";
 import { normalizeVerifySpec, runDeterministicCheck } from "../src/verifier.mjs";
 import { runLobeStack } from "../src/router.mjs";
 import test from "node:test";
@@ -488,4 +489,93 @@ test("runLobeStack runs 1-hop repair when all best_of candidates fail", async ()
   assert.equal(r.bestOf.attempts, 3);
   assert.equal(r.bestOf.winningIndex, 2);
   assert.match(prompts[2], /Previous output failed verification/);
+});
+
+test("Blood v0.0.19 lobe_guard.wasm has 0 imports and passes critic, ragged, and json checks", async () => {
+  const bytes = b64ToUint8(DEFAULT_BLOOD_GUARD_B64);
+  const meta = await verifyZeroImportWasm(bytes);
+  assert.equal(meta.imports, 0);
+  assert.ok(meta.bytes > 1000 && meta.bytes < 8192);
+  assert.ok(meta.exports.includes("lobe_critic_step"));
+  assert.ok(meta.exports.includes("lobe_validate_ragged"));
+  assert.ok(meta.exports.includes("lobe_validate_json_bytes"));
+
+  const guard = await instantiateBloodGuard(bytes);
+  assert.equal(guard.criticStep(5, 0.8, 1.2, 0.9), 0);
+  assert.equal(guard.criticStep(5, 2.5, 1.2, 0.9), 1);
+  assert.equal(guard.validateRagged(64, 4096, 128, 1048576).ok, true);
+  assert.equal(guard.validateRagged(3, 4096, 128, 1048576).code, -2);
+  assert.equal(guard.validateRagged(1000000, 4096, 128, 1048576).code, -3);
+  assert.equal(guard.validateJsonBytes('{"ok":true,"msg":"a\\"b"}'), true);
+  assert.equal(guard.validateJsonBytes('{"ok":true'), false);
+});
+
+test("Hostile Wasm module with 1 import is hard-rejected by verifyZeroImportWasm and POST /v1/lobe/mint", async () => {
+  // Minimal valid Wasm module importing env.f: () -> ()
+  const hostileWasm = new Uint8Array([
+    0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00,
+    0x01, 0x04, 0x01, 0x60, 0x00, 0x00,
+    0x02, 0x09, 0x01, 0x03, 0x65, 0x6e, 0x76, 0x01, 0x66, 0x00, 0x00,
+  ]);
+  await assert.rejects(() => verifyZeroImportWasm(hostileWasm), /must have 0 imports/);
+
+  const res = await handleFetch(
+    new Request("https://lobe.customer0.dev/v1/lobe/mint", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        name: "bad-wasm",
+        task: "test",
+        criticWasmB64: Buffer.from(hostileWasm).toString("base64"),
+      }),
+    }),
+    {},
+    { getCoord: () => ({}) },
+  );
+  assert.equal(res.status, 400);
+  const body = await res.json();
+  assert.match(body.error, /must have 0 imports/);
+});
+
+test("Cartridge carrying 0-import Blood-Wasm round-trips encode -> decode -> inspect", async () => {
+  const minted = await mintLobe({
+    name: "blood-json",
+    task: "Valid JSON only",
+    criticWasmB64: DEFAULT_BLOOD_GUARD_B64,
+  });
+  const dec = decodeLobe(minted.binary);
+  assert.equal(dec.criticWasmB64, DEFAULT_BLOOD_GUARD_B64);
+  const info = inspectLobeBinary(minted.binary);
+  assert.equal(info.bloodGuard.embedded, true);
+  assert.equal(info.bloodGuard.wasmBytes, b64ToUint8(DEFAULT_BLOOD_GUARD_B64).length);
+});
+
+test("POST /v1/lobe/validate-ragged runs 0-import Blood-Wasm bounds check", async () => {
+  const okRes = await handleFetch(
+    new Request("https://lobe.customer0.dev/v1/lobe/validate-ragged", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ r2Offset: 64, rowBytes: 4096, numRows: 128, maxShardBytes: 1048576 }),
+    }),
+    {},
+    { getCoord: () => ({}) },
+  );
+  assert.equal(okRes.status, 200);
+  const okBody = await okRes.json();
+  assert.equal(okBody.ok, true);
+  assert.equal(okBody.imports, 0);
+
+  const badRes = await handleFetch(
+    new Request("https://lobe.customer0.dev/v1/lobe/validate-ragged", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ r2Offset: 1000000, rowBytes: 4096, numRows: 128, maxShardBytes: 1048576 }),
+    }),
+    {},
+    { getCoord: () => ({}) },
+  );
+  assert.equal(badRes.status, 422);
+  const badBody = await badRes.json();
+  assert.equal(badBody.ok, false);
+  assert.equal(badBody.code, -3);
 });

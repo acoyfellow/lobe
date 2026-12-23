@@ -56,6 +56,7 @@ export function encodeLobe({
   jepaCentroid = null,
   systemPrompt = "",
   critic = null,
+  criticWasmB64 = null,
   createdAt = new Date().toISOString(),
 }) {
   const r = rank | 0;
@@ -84,6 +85,7 @@ export function encodeLobe({
       repN: 3,
       jepaMaxEnergy: 0.92,
     },
+    criticWasmB64: criticWasmB64 ? String(criticWasmB64) : null,
     createdAt,
   };
 
@@ -195,6 +197,7 @@ export function decodeLobe(input) {
     jepaDim: jD,
     systemPrompt: meta.systemPrompt || "",
     critic: meta.critic || {},
+    criticWasmB64: meta.criticWasmB64 || null,
     createdAt: meta.createdAt || null,
     loraA,
     loraB,
@@ -370,6 +373,7 @@ export function slugifyLobeId(name) {
 
 // Synthesize a valid .lobe v2 binary cartridge from a task description + optional examples.
 export async function mintLobe({
+  criticWasmB64 = null,
   name,
   task,
   examples = [],
@@ -474,6 +478,7 @@ export async function mintLobe({
     jepaCentroid,
     systemPrompt: directive,
     critic: criticCfg,
+    criticWasmB64: criticWasmB64 || null,
   });
 
   const sha256 = await sha256Hex(binary);
@@ -528,6 +533,10 @@ export function inspectLobeBinary(input) {
     jepaDim: d.jepaDim,
     systemPrompt: d.systemPrompt,
     critic: d.critic,
+    bloodGuard: {
+      embedded: Boolean(d.criticWasmB64),
+      wasmBytes: d.criticWasmB64 ? Math.floor((d.criticWasmB64.replace(/=+$/, "").length * 3) / 4) : 0,
+    },
     bytes: d.bytes,
     crc32: d.crc32,
     createdAt: d.createdAt,

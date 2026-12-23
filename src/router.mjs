@@ -1,6 +1,7 @@
 import { SKILL_MD } from "./skill.mjs";
 import { inspectLobeBinary, sha256Hex, DEFAULT_SPINE, DEFAULT_SPINE_HASH } from "./lobe.mjs";
 import { runDeterministicCheck, normalizeVerifySpec } from "./verifier.mjs";
+import { BLOOD_GUARD_ENGINE, DEFAULT_BLOOD_GUARD_B64, b64ToUint8, verifyZeroImportWasm, getDefaultBloodGuard } from "./blood_guard.mjs";
 import { handleMcpRequest } from "./mcp.mjs";
 import { renderLobeUi } from "./ui.mjs";
 import {
@@ -153,7 +154,18 @@ export async function mintLobeValidated(coord, body) {
       throw new HttpError(400, "rank must be an integer between 1 and 8");
     }
   }
-  return coord.mintAndStore(body);
+  let payload = body;
+  if (body?.criticWasmB64) {
+    try {
+      const wasmBytes = b64ToUint8(body.criticWasmB64);
+      await verifyZeroImportWasm(wasmBytes);
+    } catch (e) {
+      throw new HttpError(400, e instanceof Error ? e.message : String(e));
+    }
+  } else if (body?.embedBloodGuard) {
+    payload = { ...body, criticWasmB64: DEFAULT_BLOOD_GUARD_B64 };
+  }
+  return coord.mintAndStore(payload);
 }
 
 const BEST_OF_TEMPS = [0, 0.35, 0.65, 0.9];
@@ -296,6 +308,25 @@ export async function runLobeStack(env, coord, body) {
     };
   }
 
+  let bloodGuard = null;
+  try {
+    const guard = await getDefaultBloodGuard();
+    const lastTrace = Array.isArray(primary.criticTrace) && primary.criticTrace.length
+      ? primary.criticTrace[primary.criticTrace.length - 1]
+      : null;
+    const criticCode = lastTrace
+      ? guard.criticStep(lastTrace.step ?? 0, lastTrace.entropy ?? 0, lastTrace.margin ?? 1, lastTrace.surprise ?? 0)
+      : 0;
+    const jsonFramed = verifier && verifier.type === "json" ? guard.validateJsonBytes(finalText) : null;
+    bloodGuard = {
+      engine: guard.engine,
+      imports: guard.imports,
+      wasmBytes: guard.bytes,
+      criticCode,
+      jsonFramed,
+    };
+  } catch {}
+
   return {
     ok: true,
     spine: DEFAULT_SPINE,
@@ -306,6 +337,7 @@ export async function runLobeStack(env, coord, body) {
     verified: ver.passed,
     verifier: ver,
     bestOf: bestOfReceipt,
+    bloodGuard,
     abortedEarly: primary.abortedEarly,
     abortReason: primary.abortReason,
     abortStep: primary.abortStep,
@@ -457,6 +489,7 @@ export async function handleFetch(request, env, { getCoord }) {
           mint: "POST /v1/lobe/mint",
           run: "POST /v1/lobe/run",
           eval: "POST /v1/lobe/eval",
+          validateRagged: "POST /v1/lobe/validate-ragged",
           warm: "POST /v1/warm",
           benchCritic: "POST /v1/bench/critic",
         },
@@ -525,6 +558,32 @@ export async function handleFetch(request, env, { getCoord }) {
       }
       const body = await parseJsonBody(request);
       return Response.json(await runLobeStack(env, getCoord(env), body), { headers: cors });
+    }
+    if (url.pathname === "/v1/lobe/validate-ragged") {
+      if (request.method !== "POST") {
+        return Response.json({ ok: false, error: "Method not allowed" }, { status: 405, headers: { ...cors, allow: "POST, OPTIONS" } });
+      }
+      const body = await parseJsonBody(request);
+      const r2Offset = Number(body?.r2Offset ?? body?.r2_offset ?? 0);
+      const rowBytes = Number(body?.rowBytes ?? body?.row_bytes ?? 0);
+      const numRows = Number(body?.numRows ?? body?.num_rows ?? 0);
+      const maxShardBytes = Number(body?.maxShardBytes ?? body?.max_shard_bytes ?? 0);
+      if (!Number.isFinite(r2Offset) || r2Offset < 0 || !Number.isFinite(maxShardBytes) || maxShardBytes < 0) {
+        throw new HttpError(400, "r2Offset and maxShardBytes must be non-negative numbers");
+      }
+      const guard = await getDefaultBloodGuard();
+      const res = guard.validateRagged(Math.floor(r2Offset), Math.floor(rowBytes), Math.floor(numRows), Math.floor(maxShardBytes));
+      return Response.json(
+        {
+          ok: res.ok,
+          code: res.code,
+          detail: res.detail,
+          engine: BLOOD_GUARD_ENGINE,
+          imports: 0,
+          wasmBytes: guard.bytes,
+        },
+        { status: res.ok ? 200 : 422, headers: cors },
+      );
     }
     if (url.pathname === "/v1/lobe/eval") {
       if (request.method !== "POST") {
