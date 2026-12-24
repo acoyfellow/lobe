@@ -16,4 +16,5 @@ export {
   mintLobe,
   inspectLobeBinary,
 } from "./lobe.mjs";
+export { emitLobeCosm, emitLobeOsc9999, MAX_COSM_BYTES } from "./cosm.mjs";
 export { StreamCritic, DEFAULT_CRITIC_CONFIG, benchmarkCriticKernel } from "./critic.mjs";

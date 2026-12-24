@@ -370,6 +370,9 @@ function formatLfm2WithSystem(systemPrompt, userPrompt) {
   return `<|im_start|>user\n${userPrompt}<|im_end|>\n<|im_start|>assistant\n`;
 }
 
+// The spine counts as ready this long after all 19 DOs last answered.
+const SPINE_READY_MS = 60_000;
+
 export class LfmCoordDO extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
@@ -380,6 +383,41 @@ export class LfmCoordDO extends DurableObject {
     this.activeLobeName = "base";
     this.activeLobe = null;
     this.deltaScratch = new Float32Array(16);
+    this.inFlight = 0;
+    this.lastOkAt = 0;
+    this.lastFailed = false;
+    this.lastRun = null;
+  }
+
+  // Read-only and in-memory: never wakes trunk/head DOs, so it is safe to poll.
+  status() {
+    const spine = this.inFlight > 0 ? "busy"
+      : this.lastFailed ? "error"
+      : Date.now() - this.lastOkAt < SPINE_READY_MS ? "ready" : "idle";
+    return {
+      stack: this.activeLobeName === "base" ? [] : this.activeLobeName.split("+"),
+      spine,
+      dosTotal: 19,
+      tokPerSec: this.lastRun?.tokPerSec,
+      latencyMs: this.lastRun?.totalMs,
+      adapterBytes: this.activeLobe?.totalBytes ?? 0,
+    };
+  }
+
+  async track(work) {
+    this.inFlight++;
+    try {
+      const result = await work();
+      this.lastOkAt = Date.now();
+      this.lastFailed = false;
+      return result;
+    } catch (e) {
+      this.lastFailed = true;
+      this.lastRun = null;
+      throw e;
+    } finally {
+      this.inFlight--;
+    }
   }
 
   getStubs() {
@@ -404,7 +442,11 @@ export class LfmCoordDO extends DurableObject {
     return this.tok;
   }
 
-  async wakeAll() {
+  wakeAll() {
+    return this.track(() => this.wakeSpine());
+  }
+
+  async wakeSpine() {
     const t0 = performance.now();
     const S = this.getStubs();
     const [res] = await Promise.all([
@@ -586,7 +628,7 @@ export class LfmCoordDO extends DurableObject {
   }
 
   async generate(prompt, opts = {}) {
-    const run = async () => {
+    const run = () => this.track(async () => {
       const tTotal = performance.now();
       const maxTokens = Math.min(Number(opts.maxTokens) || 24, 96);
       const requestedStack = Array.isArray(opts.lobes)
@@ -750,9 +792,12 @@ export class LfmCoordDO extends DurableObject {
         meanEntropy,
         criticTrace,
       };
-    };
+    });
 
-    const p = this.queue.then(run, run);
+    const p = this.queue.then(run, run).then((result) => {
+      this.lastRun = { tokPerSec: result.tokPerSec, totalMs: result.totalMs };
+      return result;
+    });
     this.queue = p.catch(() => {});
     return p;
   }

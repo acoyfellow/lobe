@@ -8,7 +8,8 @@
     ".": "./src/index.mjs",
     "./client": "./src/client.mjs",
     "./codec": "./src/lobe.mjs",
-    "./critic": "./src/critic.mjs"
+    "./critic": "./src/critic.mjs",
+    "./cosm": "./src/cosm.mjs"
   },
   "bin": {
     "lobe": "bin/lobe.mjs"

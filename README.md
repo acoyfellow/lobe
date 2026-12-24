@@ -36,6 +36,7 @@ Point at a custom deployment with `createLobe("https://your-worker.example")`.
 | Method & Route | Description |
 |---|---|
 | `GET /health` · `/status.json` | Runtime health, colo, spine hash, and endpoint map |
+| `GET /api/cosm` | Live COSM/2 status card (≤ 220 B); `?format=osc` wraps it in OSC 9999 for cloudterm |
 | `GET /v1/lobe/list` | List all `.lobe` cartridges in R2 with size, SHA-256, CRC32, rank, and task |
 | `GET /v1/lobe/inspect?id=<id>` | Decode `.lobe` v2 binary header, `spineHash`, biases, critic config, CRC32, and hex |
 | `GET /v1/lobe/download?id=<id>` | Download raw `.lobe` binary (`application/octet-stream`) with SHA-256/CRC32 headers |

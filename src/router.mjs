@@ -2,6 +2,7 @@ import { SKILL_MD } from "./skill.mjs";
 import { inspectLobeBinary, sha256Hex, DEFAULT_SPINE, DEFAULT_SPINE_HASH } from "./lobe.mjs";
 import { runDeterministicCheck, normalizeVerifySpec } from "./verifier.mjs";
 import { BLOOD_GUARD_ENGINE, DEFAULT_BLOOD_GUARD_B64, b64ToUint8, verifyZeroImportWasm, getDefaultBloodGuard } from "./blood_guard.mjs";
+import { emitLobeCosm, emitLobeOsc9999 } from "./cosm.mjs";
 import { handleMcpRequest } from "./mcp.mjs";
 import { renderLobeUi } from "./ui.mjs";
 import {
@@ -499,6 +500,7 @@ export async function handleFetch(request, env, { getCoord }) {
           ui: "https://lobe.customer0.dev/",
           skill: "https://lobe.customer0.dev/SKILL.md",
           mcp: "https://lobe.customer0.dev/mcp",
+          cosm: "GET /api/cosm",
           list: "GET /v1/lobe/list",
           inspect: "GET /v1/lobe/inspect?id=<id>",
           download: "GET /v1/lobe/download?id=<id>",
@@ -529,6 +531,15 @@ export async function handleFetch(request, env, { getCoord }) {
 
   // HTTP API
   try {
+    if (url.pathname === "/api/cosm") {
+      if (request.method !== "GET") {
+        return Response.json({ ok: false, error: "Method not allowed" }, { status: 405, headers: { ...cors, allow: "GET, OPTIONS" } });
+      }
+      const emit = url.searchParams.get("format") === "osc" ? emitLobeOsc9999 : emitLobeCosm;
+      return new Response(emit(await getCoord(env).status()), {
+        headers: { ...cors, "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
+      });
+    }
     if (url.pathname === "/v1/lobe/list") {
       if (request.method !== "GET") {
         return Response.json({ ok: false, error: "Method not allowed" }, { status: 405, headers: { ...cors, allow: "GET, OPTIONS" } });
