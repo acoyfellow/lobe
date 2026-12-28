@@ -166,6 +166,25 @@ async function main() {
     return;
   }
 
+  if (cmd === "distill") {
+    let name, task, schemaFile, tracesFile;
+    const rest = [];
+    for (let i = 0; i < args.length; i++) {
+      if (args[i] === "--name" || args[i] === "-n") name = args[++i];
+      else if (args[i] === "--task" || args[i] === "-t") task = args[++i];
+      else if (args[i] === "--schema") schemaFile = args[++i];
+      else if (args[i] === "--traces") tracesFile = args[++i];
+      else rest.push(args[i]);
+    }
+    task = (task || rest.join(" ")).trim();
+    if (!task) throw new Error("usage: lobe distill --name <slug> --task \"<behavior>\" [--schema schema.json] [--traces traces.json]");
+    const body = { name, task };
+    if (schemaFile) body.jsonSchema = JSON.parse(fs.readFileSync(schemaFile, "utf8"));
+    if (tracesFile) body.examples = JSON.parse(fs.readFileSync(tracesFile, "utf8"));
+    printJson(await client.distill(body), compact);
+    return;
+  }
+
   if (cmd === "eval") {
     let lobes = [];
     let cases;

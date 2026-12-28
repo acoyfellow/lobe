@@ -89,6 +89,21 @@ export const MCP_TOOLS = [
       },
     },
   },
+  {
+    name: "lobe_distill",
+    description: "Compile a prompt/task + optional examples and JSON Schema into a verified ~33 KiB .lobe cartridge with bundled Blood-Wasm guard and SHA-256 parity receipt.",
+    inputSchema: {
+      type: "object",
+      required: ["task"],
+      properties: {
+        name: { type: "string", description: "Optional lowercase slug for the cartridge." },
+        task: { type: "string", description: "Behavior or prompt contract to distill." },
+        systemPrompt: { type: "string", description: "Optional explicit system directive." },
+        jsonSchema: { type: "object", description: "Optional JSON Schema verifier bundled into the cartridge." },
+        examples: { type: "array", description: "Optional [{ prompt, expected? }] traces to verify parity." },
+      },
+    },
+  },
 ];
 
 export const MCP_RESOURCES = [

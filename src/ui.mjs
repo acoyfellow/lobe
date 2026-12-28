@@ -532,12 +532,14 @@ export function renderLobeUi(colo = "EDGE") {
           <span>quick_start.mjs</span>
           <button type="button" class="keycap sm" data-copy="quickstart">Copy</button>
         </div>
-        <pre class="code" id="quickstart"><span class="kw">const</span> { lobeId } = <span class="kw">await</span> lobe.mint({ name: <span class="str">"strict-json"</span>, task: <span class="str">"Valid minified JSON only"</span> });
-<span class="kw">const</span> res = <span class="kw">await</span> lobe.run({
-  lobes: [<span class="str">"strict-json"</span>, <span class="str">"code-regex"</span>],
-  prompt: <span class="str">"Return JSON with key zip_regex for US 5-digit ZIP codes"</span>,
-});
-<span class="kw">const</span> check = <span class="kw">await</span> lobe.eval({ lobes: [<span class="str">"math-json"</span>] });</pre>
+        <pre class="code" id="quickstart"><span class="kw">const</span> res = <span class="kw">await</span> fetch(<span class="str">"https://lobe.customer0.dev/v1/chat/completions"</span>, {
+  method: <span class="str">"POST"</span>,
+  headers: { <span class="str">"content-type"</span>: <span class="str">"application/json"</span> },
+  body: JSON.stringify({
+    model: <span class="str">"lobe:strict-json+code-regex"</span>,
+    messages: [{ role: <span class="str">"user"</span>, content: <span class="str">"Return JSON {zip_regex} for US 5-digit ZIP codes"</span> }],
+  }),
+});</pre>
       </div>
 
       <div class="mcp-strip">
@@ -611,6 +613,27 @@ export function renderLobeUi(colo = "EDGE") {
           <span class="mono" id="mintMsg" style="font-size:12px;color:var(--ink-soft);"></span>
         </div>
       </details>
+      <details class="mint">
+        <summary style="background:var(--lavender);">⚡ Distill prompt + traces → verified .lobe</summary>
+        <div class="mint-grid">
+          <div>
+            <label class="fld" for="distillName">Slug</label>
+            <input type="text" id="distillName" placeholder="ticket-router" />
+          </div>
+          <div>
+            <label class="fld" for="distillTask">Contract / Task</label>
+            <input type="text" id="distillTask" placeholder="Return JSON {intent, urgent} only" />
+          </div>
+        </div>
+        <div style="margin-bottom:10px;">
+          <label class="fld" for="distillPrompt">Test Trace Prompt</label>
+          <input type="text" id="distillPrompt" placeholder="My card was billed twice for invoice #4921" />
+        </div>
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;">
+          <button type="button" class="keycap lavender sm" id="btnDistill">Distill &amp; Sign Receipt</button>
+          <span class="mono" id="distillMsg" style="font-size:12px;color:var(--ink-soft);"></span>
+        </div>
+      </details>
     </div>
   </section>
 
@@ -628,6 +651,20 @@ export function renderLobeUi(colo = "EDGE") {
         </div>
       </div>
       <div class="api-grid">
+        <article class="api-card">
+          <div class="api-top"><span>POST /v1/chat/completions</span><span>OpenAI</span></div>
+          <div class="api-inner">
+            <p class="api-desc">Drop-in OpenAI-compatible endpoint. Stack cartridges via <code>model: "lobe:a+b"</code> with <code>response_format</code> JSON Schema verification.</p>
+            <pre class="api-ex">{"model":"lobe:strict-json+code-regex","messages":[{"role":"user","content":"..."}]}</pre>
+          </div>
+        </article>
+        <article class="api-card">
+          <div class="api-top"><span>POST /v1/lobe/distill</span><span>Compile</span></div>
+          <div class="api-inner">
+            <p class="api-desc">Compile a prompt + examples + JSON Schema into a ~33 KiB <code>.lobe</code> cartridge with Blood-Wasm guard &amp; SHA-256 parity receipt.</p>
+            <pre class="api-ex">{"name":"intent-router","task":"billing|support|bug","examples":[{"prompt":"..."}]}</pre>
+          </div>
+        </article>
         <article class="api-card">
           <div class="api-top"><span>POST /v1/lobe/mint</span><span>33 KiB</span></div>
           <div class="api-inner">
@@ -883,6 +920,43 @@ document.getElementById("btnMint").addEventListener("click", async (e) => {
     const d = await res.json();
     if (!res.ok) throw new Error(d.error || "Mint failed");
     msg.textContent = "Minted " + d.lobeId + " (" + d.bytes + " B, crc32 " + d.crc32 + ")";
+    if (!cartridges.some((x) => x.id === d.lobeId)) {
+      cartridges.push({ id: d.lobeId, kb: ((d.bytes || 33532) / 1024).toFixed(1), crc: d.crc32 || "00000000" });
+    }
+    if (!stack.includes(d.lobeId) && stack.length < 4) stack.push(d.lobeId);
+    inspectedId = d.lobeId;
+    renderDeck();
+  } catch (err) {
+    msg.textContent = "Error: " + err.message;
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+
+document.getElementById("btnDistill").addEventListener("click", async (e) => {
+  const btn = e.currentTarget;
+  const msg = document.getElementById("distillMsg");
+  const name = document.getElementById("distillName").value.trim();
+  const task = document.getElementById("distillTask").value.trim();
+  const samplePrompt = document.getElementById("distillPrompt").value.trim();
+  if (!task) { msg.textContent = "Enter a task contract first."; return; }
+  btn.disabled = true;
+  msg.textContent = "Distilling + verifying...";
+  try {
+    const res = await fetch("/v1/lobe/distill", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        name: name || undefined,
+        task,
+        examples: samplePrompt ? [{ prompt: samplePrompt }] : []
+      })
+    });
+    const d = await res.json();
+    if (!res.ok) throw new Error(d.error || "Distill failed");
+    const acc = d.parity?.total ? Math.round((d.parity.accuracy || 0) * 100) + "% (" + d.parity.passed + "/" + d.parity.total + ")" : "minted";
+    msg.textContent = "Distilled " + d.model + " (" + d.bytes + " B · parity " + acc + " · receipt " + String(d.receiptSha256 || "").slice(0, 10) + ")";
     if (!cartridges.some((x) => x.id === d.lobeId)) {
       cartridges.push({ id: d.lobeId, kb: ((d.bytes || 33532) / 1024).toFixed(1), crc: d.crc32 || "00000000" });
     }

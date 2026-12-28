@@ -48,6 +48,10 @@ export function createLobe(options = {}) {
     mint: (body) => requestJson("/v1/lobe/mint", { method: "POST", body: JSON.stringify(body || {}) }),
     run: (body) => requestJson("/v1/lobe/run", { method: "POST", body: JSON.stringify(body || {}) }),
     eval: (body = {}) => requestJson("/v1/lobe/eval", { method: "POST", body: JSON.stringify(body) }),
+    distill: (body) => requestJson("/v1/lobe/distill", { method: "POST", body: JSON.stringify(body || {}) }),
+    catalog: () => requestJson("/v1/lobe/catalog"),
+    models: () => requestJson("/v1/models"),
+    chatCompletions: (body) => requestJson("/v1/chat/completions", { method: "POST", body: JSON.stringify(body || {}) }),
     warm: () => requestJson("/v1/warm", { method: "POST" }),
     benchCritic: (iterations = 10000) =>
       requestJson("/v1/bench/critic", { method: "POST", body: JSON.stringify({ iterations }) }),

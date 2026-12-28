@@ -83,6 +83,60 @@ function extractRegexLiteral(text) {
   return { pattern: cand, flags: "" };
 }
 
+
+function validateJsonSchemaValue(val, schema, path = "$") {
+  if (!schema || typeof schema !== "object") return null;
+  if (schema.enum && Array.isArray(schema.enum)) {
+    if (!schema.enum.some((e) => e === val)) {
+      return `${path} must be one of ${JSON.stringify(schema.enum)}`;
+    }
+  }
+  if (schema.type) {
+    const t = schema.type;
+    const ok =
+      (t === "object" && val !== null && typeof val === "object" && !Array.isArray(val)) ||
+      (t === "array" && Array.isArray(val)) ||
+      (t === "string" && typeof val === "string") ||
+      (t === "number" && typeof val === "number" && Number.isFinite(val)) ||
+      (t === "integer" && typeof val === "number" && Number.isInteger(val)) ||
+      (t === "boolean" && typeof val === "boolean") ||
+      (t === "null" && val === null);
+    if (!ok) return `${path} expected type ${t}`;
+  }
+  if (typeof val === "string" && schema.pattern) {
+    try {
+      if (!new RegExp(schema.pattern).test(val)) return `${path} failed pattern /${schema.pattern}/`;
+    } catch {}
+  }
+  if (val && typeof val === "object" && !Array.isArray(val)) {
+    if (Array.isArray(schema.required)) {
+      for (const req of schema.required) {
+        if (!(req in val)) return `${path} missing required key "${req}"`;
+      }
+    }
+    if (schema.properties && typeof schema.properties === "object") {
+      for (const [k, propSchema] of Object.entries(schema.properties)) {
+        if (k in val) {
+          const err = validateJsonSchemaValue(val[k], propSchema, `${path}.${k}`);
+          if (err) return err;
+        }
+      }
+      if (schema.additionalProperties === false) {
+        for (const k of Object.keys(val)) {
+          if (!(k in schema.properties)) return `${path} unexpected key "${k}"`;
+        }
+      }
+    }
+  }
+  if (Array.isArray(val) && schema.items) {
+    for (let i = 0; i < val.length; i++) {
+      const err = validateJsonSchemaValue(val[i], schema.items, `${path}[${i}]`);
+      if (err) return err;
+    }
+  }
+  return null;
+}
+
 export function runDeterministicCheck(text, verifier) {
   if (!verifier || !verifier.type) {
     return { applied: false, passed: null, detail: "no deterministic verifier specified" };
@@ -157,6 +211,61 @@ export function runDeterministicCheck(text, verifier) {
     const missing = must.filter(tok => !t.includes(tok));
     const ok = missing.length === 0 && !hasRepetitionLoop(t);
     return { applied: true, passed: ok, detail: ok ? `contains all ${must.length} required tokens` : (missing.length ? `missing: ${missing.join(", ")}` : "repetition loop detected") };
+  }
+
+
+  if (verifier.type === "json_schema") {
+    const obj = extractJson(t);
+    if (!obj || typeof obj !== "object") return { applied: true, passed: false, detail: "invalid JSON" };
+    const err = validateJsonSchemaValue(obj, verifier.schema || verifier);
+    return {
+      applied: true,
+      passed: !err,
+      detail: err ? err : "valid JSON matching schema",
+      parsed: obj,
+    };
+  }
+
+  if (verifier.type === "enum") {
+    const values = Array.isArray(verifier.values) ? verifier.values.map((v) => String(v).trim()) : [];
+    const cleaned = t.replace(/^[\s"'`]+|[\s"'`.,!?]+$/g, "");
+    const match = values.find((v) => v.toLowerCase() === cleaned.toLowerCase());
+    return {
+      applied: true,
+      passed: Boolean(match),
+      detail: match ? `matched enum "${match}"` : `expected one of [${values.join(", ")}], got "${cleaned.slice(0, 40)}"`,
+      value: match || null,
+    };
+  }
+
+  if (verifier.type === "sql") {
+    const cleaned = t.replace(/^```(?:sql)?\s*/i, "").replace(/```\s*$/i, "").trim();
+    const startsSql = /^(SELECT|INSERT|UPDATE|DELETE|CREATE|WITH|PRAGMA|ALTER|DROP)\b/i.test(cleaned);
+    let depth = 0;
+    let balanced = true;
+    for (const ch of cleaned) {
+      if (ch === "(") depth++;
+      else if (ch === ")") { depth--; if (depth < 0) balanced = false; }
+    }
+    if (depth !== 0) balanced = false;
+    const ok = startsSql && balanced && !hasRepetitionLoop(cleaned);
+    return {
+      applied: true,
+      passed: ok,
+      detail: ok ? "valid SQLite statement structure" : (!startsSql ? "must start with SQL keyword" : "unbalanced parentheses"),
+    };
+  }
+
+  if (verifier.type === "cron") {
+    const cleaned = t.replace(/^```[^\n]*\n?|^`|\s*```$|`$/g, "").trim().split("\n")[0].trim();
+    const parts = cleaned.split(/\s+/);
+    const fieldRe = /^[0-9*,\/-]+$/;
+    const ok = parts.length === 5 && parts.every((p) => fieldRe.test(p));
+    return {
+      applied: true,
+      passed: ok,
+      detail: ok ? `valid 5-field cron "${cleaned}"` : `expected 5-field cron, got "${cleaned.slice(0, 40)}"`,
+    };
   }
 
   if (verifier.type === "nonempty") {
@@ -255,6 +364,8 @@ export function normalizeVerifySpec(verify, verifier, prompt = "") {
     if (kind === "json") return { type: "json" };
     if (kind === "regex") return { type: "regex_test", cases: [] };
     if (kind === "code") return { type: "code", mustContain: [] };
+    if (kind === "sql") return { type: "sql" };
+    if (kind === "cron") return { type: "cron" };
     if (kind === "nonempty" || kind === "auto") return normalizeVerifySpec(true, null, prompt);
     return { type: kind };
   }

@@ -57,6 +57,8 @@ export function encodeLobe({
   systemPrompt = "",
   critic = null,
   criticWasmB64 = null,
+  verifier = null,
+  receipt = null,
   createdAt = new Date().toISOString(),
 }) {
   const r = rank | 0;
@@ -86,6 +88,8 @@ export function encodeLobe({
       jepaMaxEnergy: 0.92,
     },
     criticWasmB64: criticWasmB64 ? String(criticWasmB64) : null,
+    verifier: verifier && typeof verifier === "object" ? verifier : null,
+    receipt: receipt && typeof receipt === "object" ? receipt : null,
     createdAt,
   };
 
@@ -198,6 +202,8 @@ export function decodeLobe(input) {
     systemPrompt: meta.systemPrompt || "",
     critic: meta.critic || {},
     criticWasmB64: meta.criticWasmB64 || null,
+    verifier: meta.verifier || null,
+    receipt: meta.receipt || null,
     createdAt: meta.createdAt || null,
     loraA,
     loraB,
@@ -379,6 +385,8 @@ export async function mintLobe({
   examples = [],
   systemPrompt = "",
   critic = null,
+  verifier = null,
+  receipt = null,
   rank = 2,
   alpha = 0.08,
   tokenizer = null,
@@ -479,6 +487,8 @@ export async function mintLobe({
     systemPrompt: directive,
     critic: criticCfg,
     criticWasmB64: criticWasmB64 || null,
+    verifier: verifier || null,
+    receipt: receipt || null,
   });
 
   const sha256 = await sha256Hex(binary);
@@ -504,6 +514,8 @@ export async function mintLobe({
       jepaDim: decoded.jepaDim,
       systemPrompt: decoded.systemPrompt,
       critic: decoded.critic,
+      verifier: decoded.verifier,
+      receipt: decoded.receipt,
       bytes: decoded.bytes,
       crc32: decoded.crc32,
       sha256,
@@ -532,6 +544,8 @@ export function inspectLobeBinary(input) {
     nBiases: d.nBiases,
     jepaDim: d.jepaDim,
     systemPrompt: d.systemPrompt,
+    verifier: d.verifier || null,
+    receipt: d.receipt || null,
     critic: d.critic,
     bloodGuard: {
       embedded: Boolean(d.criticWasmB64),

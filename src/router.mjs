@@ -5,6 +5,7 @@ import { BLOOD_GUARD_ENGINE, DEFAULT_BLOOD_GUARD_B64, b64ToUint8, verifyZeroImpo
 import { emitLobeCosm, emitLobeOsc9999 } from "./cosm.mjs";
 import { handleMcpRequest } from "./mcp.mjs";
 import { renderLobeUi } from "./ui.mjs";
+import { BUILTIN_CARTRIDGES, getBuiltinCartridge, resolveBundledVerifier } from "./catalog.mjs";
 import {
   ICON_192_B64, ICON_512_B64, OG_IMAGE_B64, b64ToBytes,
   FAVICON_SVG, MANIFEST_JSON, SW_JS, ROBOTS_TXT, SITEMAP_XML, LLMS_TXT,
@@ -182,7 +183,13 @@ export async function runLobeStack(env, coord, body) {
   const maxTokens = Math.min(Math.floor(rawMax), 96);
   const critic = body?.critic !== false;
   const escalateOnAbort = body?.escalate_on_abort !== false;
-  const verifier = normalizeVerifySpec(body?.verify, body?.verifier, prompt);
+  let verifier = normalizeVerifySpec(body?.verify, body?.verifier, prompt);
+  const bundledVerifier = resolveBundledVerifier(lobes);
+  if (bundledVerifier && (!verifier || (body?.verify === true && verifier.type === "nonempty"))) {
+    if (body?.verify !== false && (body?.verify === true || body?.useBundledVerifier)) {
+      verifier = bundledVerifier;
+    }
+  }
 
   const isAutoBestOf = body?.best_of === "auto" || Boolean(body?.adaptive);
   const rawBestOf = isAutoBestOf
@@ -428,6 +435,263 @@ export async function evalLobeSuite(env, coord, body = {}) {
   return { ok: true, receiptSha256, ...payload };
 }
 
+
+export function parseLobeModel(model) {
+  const raw = String(model || "lobe:base").trim();
+  const stripped = raw.replace(/^lobe[:/]/i, "").trim();
+  if (!stripped || stripped === "base") return ["base"];
+  const parts = stripped.split(/[+,]/).map((s) => s.trim()).filter(Boolean);
+  if (parts.length > MAX_STACK_LOBES) {
+    throw new HttpError(400, `cannot stack more than ${MAX_STACK_LOBES} cartridges in model "${raw}"`);
+  }
+  return parts.length ? parts : ["base"];
+}
+
+export async function listOpenAiModels(env) {
+  const listed = await listLobes(env);
+  const byId = new Map();
+  for (const c of BUILTIN_CARTRIDGES) {
+    byId.set(c.id, {
+      id: `lobe:${c.id}`,
+      object: "model",
+      created: 1735257600,
+      owned_by: "lobe",
+      lobe: { id: c.id, category: c.category, task: c.task, verifier: c.verifier, builtIn: true },
+    });
+  }
+  for (const l of listed.lobes || []) {
+    const existing = byId.get(l.id);
+    byId.set(l.id, {
+      id: `lobe:${l.id}`,
+      object: "model",
+      created: l.uploaded ? Math.floor(Date.parse(l.uploaded) / 1000) : 1735257600,
+      owned_by: "lobe",
+      lobe: {
+        id: l.id,
+        bytes: l.bytes,
+        crc32: l.crc32,
+        sha256: l.sha256,
+        task: l.task,
+        verifier: existing?.lobe?.verifier || null,
+        storedInR2: true,
+      },
+    });
+  }
+  return { object: "list", data: Array.from(byId.values()) };
+}
+
+export async function chatCompletions(env, coord, body) {
+  if (!Array.isArray(body?.messages) || !body.messages.length) {
+    throw new HttpError(400, "messages must be a non-empty array");
+  }
+  const lobes = parseLobeModel(body?.model || "lobe:base");
+  const systemParts = [];
+  const convParts = [];
+  for (const m of body.messages) {
+    if (!m || typeof m !== "object") continue;
+    const role = String(m.role || "user").toLowerCase();
+    const content = Array.isArray(m.content)
+      ? m.content.map((p) => (typeof p === "string" ? p : p?.text || "")).join("\n").trim()
+      : String(m.content ?? "").trim();
+    if (!content) continue;
+    if (role === "system" || role === "developer") systemParts.push(content);
+    else if (role === "assistant") convParts.push(`Assistant: ${content}`);
+    else convParts.push(content);
+  }
+  const prompt = convParts.join("\n").trim();
+  if (!prompt) throw new HttpError(400, "messages contained no user content");
+
+  // Translate OpenAI response_format into deterministic verifier
+  let verifier = body?.verifier || null;
+  let verify = body?.verify;
+  const rf = body?.response_format;
+  if (rf && typeof rf === "object") {
+    if (rf.type === "json_schema" && rf.json_schema?.schema) {
+      verifier = { type: "json_schema", schema: rf.json_schema.schema };
+      verify = true;
+    } else if (rf.type === "json_object") {
+      verifier = { type: "json" };
+      verify = true;
+    }
+  }
+  if (verify === undefined) {
+    const bundled = resolveBundledVerifier(lobes);
+    if (bundled) {
+      verifier = verifier || bundled;
+      verify = true;
+    }
+  }
+
+  const runRes = await runLobeStack(env, coord, {
+    lobes,
+    prompt,
+    systemPrompt: systemParts.length ? systemParts.join("\n") : body?.systemPrompt,
+    max_tokens: body?.max_tokens ?? body?.max_completion_tokens ?? 32,
+    temperature: body?.temperature ?? 0,
+    seed: body?.seed,
+    critic: body?.critic !== false,
+    verify,
+    verifier,
+    best_of: body?.best_of ?? (verify ? 4 : 1),
+    repair: body?.repair,
+    useBundledVerifier: true,
+  });
+
+  const promptTokens = runRes.primary?.promptTokens || 0;
+  const completionTokens = runRes.primary?.tokens || 0;
+  const created = Math.floor(Date.now() / 1000);
+  const id = `chatcmpl-lobe-${created.toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+
+  return {
+    id,
+    object: "chat.completion",
+    created,
+    model: body?.model || `lobe:${lobes.join("+")}`,
+    choices: [
+      {
+        index: 0,
+        message: { role: "assistant", content: runRes.finalText },
+        finish_reason: runRes.abortedEarly ? "content_filter" : "stop",
+      },
+    ],
+    usage: {
+      prompt_tokens: promptTokens,
+      completion_tokens: completionTokens,
+      total_tokens: promptTokens + completionTokens,
+    },
+    lobe: {
+      lobes: runRes.lobes || lobes,
+      swapMs: runRes.primary?.lobeSwap?.swapMs ?? 0,
+      wallMs: runRes.wallMs,
+      verified: runRes.verified,
+      verifier: runRes.verifier,
+      bestOf: runRes.bestOf,
+      abortedEarly: runRes.abortedEarly,
+      escalated: runRes.escalated,
+      costUsd: runRes.costUsd,
+      bloodGuard: runRes.bloodGuard,
+    },
+  };
+}
+
+export async function distillLobe(env, coord, body) {
+  const task = String(body?.task || "").trim();
+  if (!task) throw new HttpError(400, "distill requires a non-empty task description");
+  const examples = Array.isArray(body?.examples) ? body.examples.slice(0, 8) : [];
+
+  let verifier = null;
+  if (body?.jsonSchema && typeof body.jsonSchema === "object") {
+    verifier = { type: "json_schema", schema: body.jsonSchema };
+  } else if (body?.verifier && typeof body.verifier === "object" && body.verifier.type) {
+    verifier = body.verifier;
+  } else {
+    const lower = task.toLowerCase();
+    if (/\bjson\b/.test(lower)) verifier = { type: "json" };
+    else if (/\bregex\b|regular expression/.test(lower)) verifier = { type: "regex_test", cases: [] };
+    else if (/\bsql\b|sqlite/.test(lower)) verifier = { type: "sql" };
+    else if (/\bcron\b/.test(lower)) verifier = { type: "cron" };
+    else verifier = { type: "nonempty" };
+  }
+
+  const minted = await mintLobeValidated(coord, {
+    name: body?.name,
+    task,
+    systemPrompt: body?.systemPrompt,
+    examples,
+    verifier,
+    rank: body?.rank ?? 2,
+    alpha: body?.alpha ?? 0.08,
+    embedBloodGuard: body?.embedBloodGuard !== false,
+  });
+
+  const evalExamples = examples.filter((ex) => ex && typeof ex === "object" && String(ex.prompt || "").trim());
+  const samples = [];
+  let passed = 0;
+  let totalWallMs = 0;
+
+  for (const ex of evalExamples) {
+    const exVerifier = ex.verifier || (ex.expected !== undefined ? { type: "exact", expected: String(ex.expected) } : verifier);
+    const res = await runLobeStack(env, coord, {
+      lobes: [minted.lobeId],
+      prompt: String(ex.prompt).trim(),
+      max_tokens: body?.max_tokens ?? 28,
+      verify: true,
+      verifier: exVerifier,
+      best_of: body?.best_of ?? 2,
+      repair: true,
+    });
+    if (res.verified) passed++;
+    totalWallMs += res.wallMs || 0;
+    samples.push({
+      prompt: String(ex.prompt).slice(0, 120),
+      output: res.finalText,
+      verified: Boolean(res.verified),
+      detail: res.verifier?.detail || null,
+      wallMs: res.wallMs,
+    });
+  }
+
+  const total = samples.length;
+  const accuracy = total ? +(passed / total).toFixed(4) : null;
+  const receiptPayload = {
+    lobeId: minted.lobeId,
+    sha256: minted.sha256,
+    crc32: minted.crc32,
+    spine: minted.spine,
+    verifier,
+    passed,
+    total,
+    accuracy,
+  };
+  const receiptSha256 = await sha256Hex(new TextEncoder().encode(JSON.stringify(receiptPayload)));
+  const model = `lobe:${minted.lobeId}`;
+
+  return {
+    ok: true,
+    lobeId: minted.lobeId,
+    model,
+    bytes: minted.bytes,
+    crc32: minted.crc32,
+    sha256: minted.sha256,
+    spine: minted.spine,
+    verifier,
+    embedBloodGuard: body?.embedBloodGuard !== false,
+    parity: {
+      passed,
+      total,
+      accuracy,
+      avgWallMs: total ? Math.round(totalWallMs / total) : 0,
+    },
+    receiptSha256,
+    samples,
+    openaiSnippet: {
+      endpoint: "POST https://lobe.customer0.dev/v1/chat/completions",
+      body: {
+        model,
+        messages: [{ role: "user", content: evalExamples[0]?.prompt || "Your prompt here" }],
+      },
+    },
+  };
+}
+
+export async function seedBuiltinCartridges(env, coord) {
+  const listed = await listLobes(env);
+  const existing = new Set((listed.lobes || []).map((l) => l.id));
+  const minted = [];
+  for (const spec of BUILTIN_CARTRIDGES) {
+    if (existing.has(spec.id)) continue;
+    const res = await mintLobeValidated(coord, {
+      name: spec.id,
+      task: spec.task,
+      systemPrompt: spec.systemPrompt,
+      verifier: spec.verifier,
+      embedBloodGuard: true,
+    });
+    minted.push({ id: res.lobeId, bytes: res.bytes, crc32: res.crc32 });
+  }
+  return { ok: true, seeded: minted.length, minted, totalBuiltins: BUILTIN_CARTRIDGES.length };
+}
+
 export async function handleFetch(request, env, { getCoord }) {
   const url = new URL(request.url);
   const colo = request.cf?.colo || "EDGE";
@@ -507,6 +771,11 @@ export async function handleFetch(request, env, { getCoord }) {
           mint: "POST /v1/lobe/mint",
           run: "POST /v1/lobe/run",
           eval: "POST /v1/lobe/eval",
+          distill: "POST /v1/lobe/distill",
+          catalog: "GET /v1/lobe/catalog",
+          seed: "POST /v1/lobe/seed",
+          chatCompletions: "POST /v1/chat/completions",
+          models: "GET /v1/models",
           validateRagged: "POST /v1/lobe/validate-ragged",
           warm: "POST /v1/warm",
           benchCritic: "POST /v1/bench/critic",
@@ -524,6 +793,7 @@ export async function handleFetch(request, env, { getCoord }) {
       mint: (args) => mintLobeValidated(getCoord(env), args),
       run: (args) => runLobeStack(env, getCoord(env), args),
       evaluate: (args) => evalLobeSuite(env, getCoord(env), args),
+      distill: (args) => distillLobe(env, getCoord(env), args),
       readSkill: () => SKILL_MD,
       readLlms: () => LLMS_TXT,
     });
@@ -612,6 +882,40 @@ export async function handleFetch(request, env, { getCoord }) {
         { status: res.ok ? 200 : 422, headers: cors },
       );
     }
+
+    if (url.pathname === "/v1/models") {
+      if (request.method !== "GET") {
+        return Response.json({ ok: false, error: "Method not allowed" }, { status: 405, headers: { ...cors, allow: "GET, OPTIONS" } });
+      }
+      return Response.json(await listOpenAiModels(env), { headers: cors });
+    }
+    if (url.pathname === "/v1/chat/completions") {
+      if (request.method !== "POST") {
+        return Response.json({ ok: false, error: "Method not allowed" }, { status: 405, headers: { ...cors, allow: "POST, OPTIONS" } });
+      }
+      const body = await parseJsonBody(request);
+      return Response.json(await chatCompletions(env, getCoord(env), body), { headers: cors });
+    }
+    if (url.pathname === "/v1/lobe/catalog") {
+      if (request.method !== "GET") {
+        return Response.json({ ok: false, error: "Method not allowed" }, { status: 405, headers: { ...cors, allow: "GET, OPTIONS" } });
+      }
+      return Response.json({ ok: true, count: BUILTIN_CARTRIDGES.length, cartridges: BUILTIN_CARTRIDGES }, { headers: cors });
+    }
+    if (url.pathname === "/v1/lobe/seed") {
+      if (request.method !== "POST") {
+        return Response.json({ ok: false, error: "Method not allowed" }, { status: 405, headers: { ...cors, allow: "POST, OPTIONS" } });
+      }
+      return Response.json(await seedBuiltinCartridges(env, getCoord(env)), { headers: cors });
+    }
+    if (url.pathname === "/v1/lobe/distill") {
+      if (request.method !== "POST") {
+        return Response.json({ ok: false, error: "Method not allowed" }, { status: 405, headers: { ...cors, allow: "POST, OPTIONS" } });
+      }
+      const body = await parseJsonBody(request);
+      return Response.json(await distillLobe(env, getCoord(env), body), { headers: cors });
+    }
+
     if (url.pathname === "/v1/lobe/eval") {
       if (request.method !== "POST") {
         return Response.json({ ok: false, error: "Method not allowed" }, { status: 405, headers: { ...cors, allow: "POST, OPTIONS" } });

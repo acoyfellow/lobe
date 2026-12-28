@@ -18,3 +18,5 @@ export {
 } from "./lobe.mjs";
 export { emitLobeCosm, emitLobeOsc9999, MAX_COSM_BYTES } from "./cosm.mjs";
 export { StreamCritic, DEFAULT_CRITIC_CONFIG, benchmarkCriticKernel } from "./critic.mjs";
+
+export { BUILTIN_CARTRIDGES, getBuiltinCartridge, resolveBundledVerifier } from "./catalog.mjs";

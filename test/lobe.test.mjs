@@ -292,7 +292,7 @@ test("MCP server: GET, initialize, 5 tools including lobe_inspect, resources, ba
   const info = await getRes.json();
   assert.deepEqual(
     info.tools.map((t) => t.name),
-    ["lobe_list", "lobe_inspect", "lobe_mint", "lobe_run", "lobe_eval"]
+    ["lobe_list", "lobe_inspect", "lobe_mint", "lobe_run", "lobe_eval", "lobe_distill"]
   );
   assert.equal(info.resources.length, 2);
 
