@@ -1,12 +1,12 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-lamp="day">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>lobe — Hot-swappable cartridges for models on Cloudflare</title>
 <meta name="description" content="Keep one base model warm on Cloudflare Durable Objects and snap behaviors on in 13 ms. Stack .lobe cartridges, mint new ones, or call them over MCP." />
-<meta name="theme-color" content="#141312" />
-<meta name="color-scheme" content="dark light" />
+<meta name="theme-color" content="#efe6d8" />
+<meta name="color-scheme" content="light dark" />
 <link rel="canonical" href="https://lobe.customer0.dev/" />
 <link rel="manifest" href="/manifest.webmanifest" />
 <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
@@ -19,414 +19,517 @@
 <meta name="twitter:card" content="summary_large_image" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:wght@400;500;600&family=Google+Sans+Code:wght@400;500&display=swap" />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:ital,wght@0,400;0,500;0,600;1,400&family=Pixelify+Sans:wght@500;600;700&display=swap" />
 <style>
   :root {
-    --bg: #141312;
-    --bg-2: #1b1917;
-    --card: #211f1c;
-    --fg: #faf9f7;
-    --mut: #a29d97;
-    --brand: #f38020;
-    --brand-ink: #141312;
-    --good: #4ade80;
-    --bad: #f87171;
-    --line: rgba(250, 249, 247, 0.11);
-    --line-hi: rgba(250, 249, 247, 0.24);
-    --sans: "Google Sans Flex", system-ui, -apple-system, sans-serif;
-    --mono: "Google Sans Code", ui-monospace, SFMono-Regular, Menlo, monospace;
-    --r: 8px;
+    --desk: #efe6d8;
+    --paper: #fbf7ef;
+    --chrome: #e6dac8;
+    --chrome-hi: #f4ece0;
+    --well: #f2eadc;
+    --ink: #231e1b;
+    --ink-soft: #665b52;
+    --shadow: #231e1b;
+
+    --peach: #f6b482;
+    --peach-hi: #fbd0ad;
+    --peach-ink: #231e1b;
+    --sage: #a7d4b4;
+    --sage-deep: #2f6b47;
+    --lavender: #cbb9e8;
+    --butter: #f7de8b;
+    --blush: #f0a4a0;
+    --blush-deep: #9e3838;
+    --sky: #a9cfe8;
+
+    --lamp-glow: radial-gradient(640px 400px at 88% 4%, rgba(255, 206, 128, 0.38), rgba(255, 206, 128, 0.08) 52%, transparent 75%);
+    --lamp-bulb: #ffe28a;
+
+    --px: "Pixelify Sans", ui-monospace, monospace;
+    --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+    --dither-25: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4'%3E%3Crect x='0' y='0' width='1' height='1' fill='%23231e1b' fill-opacity='0.14'/%3E%3Crect x='2' y='2' width='1' height='1' fill='%23231e1b' fill-opacity='0.14'/%3E%3C/svg%3E");
+    --dither-50: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='2' height='2'%3E%3Crect x='0' y='0' width='1' height='1' fill='%23231e1b' fill-opacity='0.18'/%3E%3Crect x='1' y='1' width='1' height='1' fill='%23231e1b' fill-opacity='0.18'/%3E%3C/svg%3E");
   }
-  :root[data-theme="light"] {
-    --bg: #faf9f7;
-    --bg-2: #f2f0ec;
-    --card: #ffffff;
-    --fg: #141312;
-    --mut: #6b655f;
-    --brand: #d96b10;
-    --brand-ink: #faf9f7;
-    --good: #15803d;
-    --bad: #b91c1c;
-    --line: rgba(20, 19, 18, 0.11);
-    --line-hi: rgba(20, 19, 18, 0.25);
+
+  :root[data-lamp="golden"] {
+    --desk: #e5d2bc;
+    --paper: #f7ecdc;
+    --chrome: #dec6aa;
+    --chrome-hi: #eedbc4;
+    --well: #ebd8c0;
+    --ink: #2b1d14;
+    --ink-soft: #6e4e3a;
+    --shadow: #2b1d14;
+    --lamp-glow: radial-gradient(720px 460px at 86% 0%, rgba(255, 168, 76, 0.44), rgba(246, 148, 72, 0.14) 50%, transparent 76%);
+    --lamp-bulb: #ffb84d;
   }
-  @media (prefers-color-scheme: light) {
-    :root:not([data-theme="dark"]) {
-      --bg: #faf9f7;
-      --bg-2: #f2f0ec;
-      --card: #ffffff;
-      --fg: #141312;
-      --mut: #6b655f;
-      --brand: #d96b10;
-      --brand-ink: #faf9f7;
-      --good: #15803d;
-      --bad: #b91c1c;
-      --line: rgba(20, 19, 18, 0.11);
-      --line-hi: rgba(20, 19, 18, 0.25);
-    }
+
+  :root[data-lamp="night"] {
+    --desk: #1c1816;
+    --paper: #27211e;
+    --chrome: #342b26;
+    --chrome-hi: #40352f;
+    --well: #1a1513;
+    --ink: #f4ead9;
+    --ink-soft: #b3a492;
+    --shadow: #0d0a09;
+
+    --peach: #e99a62;
+    --peach-hi: #f6b482;
+    --peach-ink: #1c1816;
+    --sage: #8bc49c;
+    --sage-deep: #a7e0b8;
+    --lavender: #b7a2dc;
+    --butter: #ebd078;
+    --blush: #e08d89;
+    --blush-deep: #f5a8a4;
+    --sky: #8ebcd9;
+
+    --lamp-glow: radial-gradient(680px 440px at 88% 2%, rgba(255, 186, 92, 0.26), rgba(246, 160, 72, 0.08) 48%, transparent 74%);
+    --lamp-bulb: #ffd266;
+
+    --dither-25: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4'%3E%3Crect x='0' y='0' width='1' height='1' fill='%23f4ead9' fill-opacity='0.12'/%3E%3Crect x='2' y='2' width='1' height='1' fill='%23f4ead9' fill-opacity='0.12'/%3E%3C/svg%3E");
+    --dither-50: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='2' height='2'%3E%3Crect x='0' y='0' width='1' height='1' fill='%23f4ead9' fill-opacity='0.14'/%3E%3Crect x='1' y='1' width='1' height='1' fill='%23f4ead9' fill-opacity='0.14'/%3E%3C/svg%3E");
   }
 
   * { box-sizing: border-box; }
   html, body {
     margin: 0;
     padding: 0;
-    width: 100%;
-    max-width: 100%;
-    background: var(--bg);
-    color: var(--fg);
-    font: 400 15.5px/1.6 var(--sans);
+    min-height: 100%;
+    background-color: var(--desk);
+    background-image: var(--lamp-glow), var(--dither-25);
+    background-attachment: fixed, scroll;
+    color: var(--ink);
+    font: 400 14px/1.6 var(--mono);
     -webkit-font-smoothing: antialiased;
+    image-rendering: pixelated;
     overflow-x: clip;
   }
+
   a { color: inherit; }
-  .brand, .nav a, footer a, .theme-btn, .copy-btn, details.mint summary {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 28px;
-    min-height: 28px;
-  }
-  .nav a, footer a { padding: 4px 6px; border-radius: 5px; }
-  .copy-btn { padding: 4px 10px; }
-  .theme-btn { padding: 4px 12px; }
-  code, pre, .mono { font-family: var(--mono); overflow-wrap: anywhere; word-break: break-word; }
   button { font-family: inherit; cursor: pointer; touch-action: manipulation; }
-  :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+  :focus-visible { outline: 2px dashed var(--ink); outline-offset: 2px; }
 
-  .wrap {
-    width: 100%;
-    max-width: 860px;
-    margin: 0 auto;
-    padding: 0 24px;
-  }
-
-  .topbar {
+  .menubar {
+    position: sticky;
+    top: 0;
+    z-index: 40;
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px 16px;
-    padding: 20px 0;
-    border-bottom: 1px solid var(--line);
-    font: 500 13px/1.2 var(--sans);
-  }
-  .brand {
-    display: inline-flex;
-    align-items: center;
-    gap: 9px;
-    text-decoration: none;
-    font: 600 15px/1 var(--mono);
-  }
-  .mark { display: inline-flex; flex-direction: column; gap: 2.5px; width: 15px; }
-  .mark span { display: block; height: 2.5px; border-radius: 1px; background: var(--fg); }
-  .mark span:first-child { background: var(--brand); }
-  .mark span:last-child { background: var(--mut); }
-  .nav {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 12px 18px;
-    color: var(--mut);
-  }
-  .nav a { text-decoration: none; }
-  .nav a:hover { color: var(--fg); }
-  .theme-btn {
-    padding: 5px 10px;
-    border-radius: 999px;
-    border: 1px solid var(--line);
-    background: var(--card);
-    color: var(--mut);
-    font: 500 11.5px/1 var(--mono);
-  }
-  .theme-btn:hover { color: var(--fg); border-color: var(--line-hi); }
-
-  .hero { padding: 56px 0 44px; border-bottom: 1px solid var(--line); }
-  h1 {
-    margin: 0 0 14px;
-    font: 600 clamp(30px, 5vw, 48px)/1.08 var(--sans);
-    letter-spacing: -0.03em;
-    max-width: 680px;
-  }
-  .lead {
-    margin: 0 0 28px;
-    max-width: 620px;
-    font-size: 17px;
-    color: var(--mut);
-    line-height: 1.55;
-  }
-  .code-card {
-    background: var(--bg-2);
-    border: 1px solid var(--line);
-    border-radius: var(--r);
-    overflow: hidden;
-    margin-bottom: 14px;
-  }
-  .code-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding: 9px 14px;
-    border-bottom: 1px solid var(--line);
-    font: 500 11.5px/1 var(--mono);
-    color: var(--mut);
-  }
-  .copy-btn {
-    padding: 4px 9px;
-    border-radius: 5px;
-    border: 1px solid var(--line);
-    background: var(--card);
-    color: var(--fg);
-    font: 500 11px/1.2 var(--mono);
-  }
-  .copy-btn:hover { border-color: var(--brand); color: var(--brand); }
-  pre.code {
-    margin: 0;
-    padding: 16px;
-    font: 400 13px/1.65 var(--mono);
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-    white-space: pre;
-    word-break: normal;
-    overflow-wrap: normal;
-  }
-  .kw { color: var(--brand); }
-  .str { color: var(--good); }
-
-  .mcp-bar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px 12px;
-    padding: 10px 14px;
-    background: var(--card);
-    border: 1px solid var(--line);
-    border-radius: var(--r);
-    font: 400 12.5px/1.4 var(--mono);
-    margin-bottom: 24px;
-  }
-  .mcp-bar span { color: var(--mut); }
-  .mcp-bar strong { color: var(--fg); font-weight: 500; }
-
-  .actions { display: flex; flex-wrap: wrap; gap: 10px; }
-  .btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    padding: 10px 18px;
-    min-height: 42px;
-    border-radius: var(--r);
-    border: 1px solid var(--line);
-    background: var(--card);
-    color: var(--fg);
-    font: 500 13.5px/1.2 var(--sans);
-    text-decoration: none;
-    transition: border-color 0.15s;
-  }
-  .btn:hover { border-color: var(--line-hi); }
-  .btn-primary {
-    background: var(--brand);
-    color: var(--brand-ink);
-    border-color: var(--brand);
-    font-weight: 600;
-  }
-  .btn-primary:hover { filter: brightness(1.06); }
-  .btn:disabled { opacity: 0.55; cursor: wait; }
-
-  section { padding: 48px 0; border-bottom: 1px solid var(--line); }
-  h2 {
-    margin: 0 0 6px;
-    font: 600 22px/1.2 var(--sans);
-    letter-spacing: -0.02em;
-  }
-  .sub { margin: 0 0 22px; color: var(--mut); font-size: 14.5px; }
-
-  .play-card {
-    background: var(--card);
-    border: 1px solid var(--line);
-    border-radius: var(--r);
-    padding: 20px;
-  }
-  .pill-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-bottom: 14px;
-  }
-  .lobe-pill {
-    padding: 8px 12px;
-    min-height: 36px;
-    border-radius: 6px;
-    border: 1px solid var(--line);
-    background: var(--bg-2);
-    color: var(--fg);
-    font: 500 12.5px/1.2 var(--mono);
-    transition: border-color 0.15s, background 0.15s;
-  }
-  .lobe-pill:hover { border-color: var(--line-hi); }
-  .lobe-pill.active {
-    border-color: var(--brand);
-    background: rgba(243, 128, 32, 0.14);
-    color: var(--brand);
-  }
-  label.fld {
-    display: block;
-    font: 500 12px/1.3 var(--mono);
-    color: var(--mut);
-    margin: 0 0 6px;
-  }
-  textarea, input[type="text"] {
-    width: 100%;
-    max-width: 100%;
-    padding: 11px 13px;
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    background: var(--bg);
-    color: var(--fg);
-    font: 400 16px/1.45 var(--sans);
-  }
-  textarea { min-height: 76px; resize: vertical; }
-  .run-row {
-    display: flex;
-    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    margin-top: 12px;
+    padding: 0 14px;
+    height: 38px;
+    background: var(--paper);
+    border-bottom: 2px solid var(--ink);
+    font: 600 12px/1 var(--mono);
+    user-select: none;
   }
-  .meta-line {
+  .menu-left, .menu-right { display: flex; align-items: center; gap: 4px; }
+  .menu-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 10px 4px 4px;
+    text-decoration: none;
+    font: 700 16px/1 var(--px);
+  }
+  .stack-tab {
+    padding: 5px 8px;
+    background: transparent;
+    color: var(--ink);
+    border: 1.5px solid transparent;
+    border-radius: 2px;
+    font: 600 11.5px/1 var(--mono);
+  }
+  .stack-tab:hover { background: var(--chrome); border-color: var(--ink); }
+  .stack-tab.active { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+  .lamp-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    background: var(--butter);
+    color: #231e1b;
+    border: 2px solid var(--ink);
+    border-radius: 3px;
+    box-shadow: 0 2px 0 var(--shadow);
+    font: 600 11.5px/1 var(--mono);
+    transition: transform 0.06s, box-shadow 0.06s;
+  }
+  .lamp-toggle:active { transform: translateY(2px); box-shadow: 0 0 0 var(--shadow); }
+  .colo-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 8px;
+    background: var(--chrome);
+    border: 1.5px solid var(--ink);
+    font: 600 11px/1 var(--mono);
+  }
+  .led { width: 7px; height: 7px; background: var(--sage); border: 1.5px solid var(--ink); display: inline-block; }
+
+  .desktop {
+    max-width: 880px;
+    margin: 0 auto;
+    padding: 22px 18px 56px;
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+  }
+  .win { background: var(--paper); border: 2px solid var(--ink); box-shadow: 5px 5px 0 var(--shadow); }
+  .win.hidden { display: none; }
+
+  .win-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 6px 10px;
+    background-color: var(--chrome);
+    background-image: repeating-linear-gradient(
+      to bottom,
+      transparent 0px, transparent 2px,
+      rgba(35, 30, 27, 0.22) 2px, rgba(35, 30, 27, 0.22) 3px
+    );
+    border-bottom: 2px solid var(--ink);
+    user-select: none;
+  }
+  :root[data-lamp="night"] .win-bar {
+    background-image: repeating-linear-gradient(
+      to bottom,
+      transparent 0px, transparent 2px,
+      rgba(244, 234, 217, 0.16) 2px, rgba(244, 234, 217, 0.16) 3px
+    );
+  }
+  .win-box {
+    width: 14px; height: 14px;
+    background: var(--paper);
+    border: 2px solid var(--ink);
+    flex-shrink: 0;
+    display: grid;
+    place-items: center;
+  }
+  .win-box.inner::after { content: ""; width: 6px; height: 6px; border: 1.5px solid var(--ink); }
+  .win-title {
+    background: var(--paper);
+    border: 1.5px solid var(--ink);
+    padding: 2px 10px;
+    font: 700 12.5px/1.2 var(--px);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+  .win-badge {
+    background: var(--sage);
+    color: #231e1b;
+    border: 1.5px solid var(--ink);
+    padding: 2px 7px;
+    font: 600 10.5px/1.2 var(--mono);
+  }
+  .win-body { padding: 20px 22px; }
+
+  .hero-grid { display: grid; grid-template-columns: minmax(0, 1fr) 152px; gap: 18px; align-items: start; }
+  .eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 3px 9px;
+    background: var(--butter);
+    color: #231e1b;
+    border: 1.5px solid var(--ink);
+    font: 600 11px/1.2 var(--mono);
+    margin-bottom: 11px;
+  }
+  h1 { margin: 0 0 11px; font: 700 clamp(26px, 4.4vw, 38px)/1.06 var(--px); letter-spacing: -0.01em; }
+  .lead { margin: 0 0 16px; font: 400 13.5px/1.65 var(--mono); color: var(--ink-soft); max-width: 58ch; }
+  .lead code { background: var(--chrome); color: var(--ink); padding: 1px 5px; border: 1px solid var(--ink); font-weight: 600; }
+
+  .desk-scene {
+    background: var(--well);
+    background-image: var(--dither-25);
+    border: 2px solid var(--ink);
+    padding: 10px 8px 8px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    box-shadow: inset 2px 2px 0 rgba(0,0,0,0.08);
+  }
+  .desk-scene:hover { background-color: var(--chrome-hi); }
+  .desk-caption { font: 600 10px/1.2 var(--mono); color: var(--ink-soft); text-transform: uppercase; letter-spacing: 0.05em; }
+
+  .key-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+  .keycap {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    padding: 9px 14px;
+    background: var(--chrome-hi);
+    color: var(--ink);
+    border: 2px solid var(--ink);
+    border-radius: 4px;
+    box-shadow: 0 4px 0 var(--shadow), inset 0 2px 0 rgba(255,255,255,0.32);
+    font: 600 12.5px/1 var(--mono);
+    text-decoration: none;
+    transition: transform 0.06s, box-shadow 0.06s;
+  }
+  .keycap:hover { background: var(--butter); color: #231e1b; }
+  .keycap:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--shadow); }
+  .keycap.primary { background: var(--peach); color: var(--peach-ink); }
+  .keycap.primary:hover { background: var(--peach-hi); }
+  .keycap.sage { background: var(--sage); color: #231e1b; }
+  .keycap.lavender { background: var(--lavender); color: #231e1b; }
+  .keycap.sm { padding: 5px 10px; font-size: 11.5px; box-shadow: 0 2px 0 var(--shadow); }
+  .keycap.sm:active { transform: translateY(2px); box-shadow: 0 0 0 var(--shadow); }
+  .keycap:disabled { opacity: 0.6; cursor: wait; }
+
+  .code-frame { margin-top: 18px; border: 2px solid var(--ink); background: var(--well); }
+  .code-bar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 6px 10px; background: var(--chrome); border-bottom: 2px solid var(--ink);
+    font: 600 11.5px/1 var(--mono);
+  }
+  pre.code { margin: 0; padding: 12px 14px; overflow-x: auto; font: 400 12.5px/1.6 var(--mono); }
+  .kw { color: var(--blush-deep); font-weight: 600; }
+  .str { color: var(--sage-deep); font-weight: 500; }
+
+  .mcp-strip {
+    margin-top: 12px;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 8px 12px;
+    background: var(--lavender); color: #231e1b;
+    border: 2px solid var(--ink);
+    font: 600 12px/1.3 var(--mono);
+  }
+
+  .deck-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+  .deck-head h2 { margin: 0; font: 700 22px/1.1 var(--px); }
+  .deck-sub { margin: 3px 0 0; font-size: 12.5px; color: var(--ink-soft); }
+
+  .crank-btn {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 6px 11px;
+    background: var(--butter); color: #231e1b;
+    border: 2px solid var(--ink); border-radius: 4px;
+    box-shadow: 0 3px 0 var(--shadow);
+    font: 700 11.5px/1 var(--mono);
+  }
+  .crank-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--shadow); }
+  .crank-wheel {
+    display: inline-block; width: 14px; height: 14px;
+    border: 2px solid #231e1b; border-radius: 50%; position: relative;
+    transition: transform 0.22s cubic-bezier(0.2, 1.4, 0.4, 1);
+  }
+  .crank-wheel::after { content: ""; position: absolute; top: 1px; left: 4px; width: 2px; height: 5px; background: #231e1b; }
+
+  .slot-bay {
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px;
+    padding: 10px;
+    background: var(--well); background-image: var(--dither-50);
+    border: 2px solid var(--ink);
+    margin-bottom: 12px;
+  }
+  .slot {
+    min-height: 48px; padding: 6px 8px;
+    border: 2px dashed var(--ink); background: var(--paper);
+    display: flex; flex-direction: column; justify-content: center; gap: 2px;
+    font: 600 11px/1.2 var(--mono); color: var(--ink-soft);
+    text-align: left;
+  }
+  .slot.filled { border-style: solid; color: #231e1b; box-shadow: 2px 2px 0 var(--shadow); cursor: pointer; }
+  .slot.filled[data-tint="0"] { background: var(--peach); }
+  .slot.filled[data-tint="1"] { background: var(--sage); }
+  .slot.filled[data-tint="2"] { background: var(--lavender); }
+  .slot.filled[data-tint="3"] { background: var(--sky); }
+  .slot-num { font-size: 9.5px; opacity: 0.7; text-transform: uppercase; }
+  .slot-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .hex-strip {
+    margin-bottom: 14px;
+    padding: 8px 10px;
+    background: var(--well);
+    border: 1.5px solid var(--ink);
+    font: 500 11px/1.45 var(--mono);
+    color: var(--ink-soft);
     display: flex;
     flex-wrap: wrap;
-    gap: 12px 18px;
-    margin: 16px 0 10px;
-    font: 500 12px/1.3 var(--mono);
-    color: var(--mut);
+    justify-content: space-between;
+    gap: 6px 14px;
   }
-  .meta-line strong { color: var(--fg); font-weight: 500; }
-  .meta-line .ok { color: var(--good); }
-  .meta-line .bad { color: var(--bad); }
+  .hex-strip strong { color: var(--ink); }
 
-  .out-box {
-    background: var(--bg);
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    padding: 14px;
-    font: 400 13.5px/1.55 var(--mono);
-    min-height: 72px;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-    word-break: break-word;
+  .fld { display: block; font: 700 11.5px/1.2 var(--px); letter-spacing: 0.05em; text-transform: uppercase; margin: 0 0 7px; }
+  .cart-tray { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 15px; }
+  .cart {
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 8px 12px;
+    background: var(--chrome-hi); color: var(--ink);
+    border: 2px solid var(--ink);
+    border-radius: 4px 10px 4px 4px;
+    box-shadow: 0 3px 0 var(--shadow);
+    font: 600 12px/1 var(--mono);
+    transition: transform 0.06s, box-shadow 0.06s;
+  }
+  .cart:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--shadow); }
+  .cart .grip { display: inline-flex; flex-direction: column; gap: 2px; }
+  .cart .grip i { display: block; width: 8px; height: 1.5px; background: currentColor; opacity: 0.55; }
+  .cart.active { background: var(--peach); color: #231e1b; transform: translateY(1px); box-shadow: 0 2px 0 var(--shadow); }
+  .cart.active[data-i="1"] { background: var(--sage); }
+  .cart.active[data-i="2"] { background: var(--lavender); }
+  .cart.active[data-i="3"] { background: var(--butter); }
+  .cart.active[data-i="4"] { background: var(--sky); }
+
+  textarea, input[type="text"] {
+    width: 100%; padding: 10px 12px;
+    background: var(--well); color: var(--ink);
+    border: 2px solid var(--ink); border-radius: 2px;
+    font: 400 13.5px/1.5 var(--mono);
+    box-shadow: inset 2px 2px 0 rgba(0,0,0,0.08);
+  }
+  textarea { min-height: 74px; resize: vertical; }
+
+  .run-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; }
+  .check-pill {
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 5px 10px; background: var(--chrome); border: 1.5px solid var(--ink);
+    font: 600 11.5px/1 var(--mono); cursor: pointer;
+  }
+  .check-pill input { width: 14px; height: 14px; accent-color: var(--ink); margin: 0; }
+
+  .lcd-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 14px 0 10px; }
+  .lcd-cell { padding: 7px 9px; background: var(--chrome); border: 1.5px solid var(--ink); font: 600 11px/1.3 var(--mono); }
+  .lcd-cell span { display: block; color: var(--ink-soft); font-size: 10px; text-transform: uppercase; }
+  .lcd-cell strong { font-size: 12.5px; }
+  .lcd-cell strong.ok { color: var(--sage-deep); }
+  .lcd-cell strong.bad { color: var(--blush-deep); }
+
+  .out-screen {
+    background: var(--well); border: 2px solid var(--ink); padding: 13px 14px;
+    min-height: 72px; font: 500 13px/1.55 var(--mono);
+    white-space: pre-wrap; overflow-wrap: anywhere;
+    box-shadow: inset 3px 3px 0 rgba(0,0,0,0.07);
   }
 
-  details.mint {
-    margin-top: 14px;
-    border-top: 1px solid var(--line);
-    padding-top: 12px;
-  }
+  details.mint { margin-top: 14px; border-top: 2px dashed var(--ink); padding-top: 12px; }
   details.mint summary {
-    font: 500 12.5px/1.3 var(--mono);
-    color: var(--mut);
-    cursor: pointer;
-    list-style: none;
+    font: 700 13px/1.2 var(--px); cursor: pointer; list-style: none;
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 4px 10px; background: var(--blush); color: #231e1b;
+    border: 2px solid var(--ink); box-shadow: 0 2px 0 var(--shadow);
   }
   details.mint summary::-webkit-details-marker { display: none; }
-  details.mint summary:hover { color: var(--fg); }
-  .mint-grid {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
-    gap: 10px;
-    margin: 12px 0 10px;
-  }
-  .mint-grid > * { min-width: 0; }
+  .mint-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 10px; margin: 12px 0 10px; }
 
-  .api-list {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px;
-  }
-  .api-item {
-    min-width: 0;
-    background: var(--card);
-    border: 1px solid var(--line);
-    border-radius: var(--r);
-    padding: 16px;
-  }
-  .api-route {
-    font: 600 13px/1.3 var(--mono);
-    color: var(--brand);
-    margin: 0 0 6px;
-  }
-  .api-desc { margin: 0 0 10px; font-size: 13.5px; color: var(--mut); }
-  .api-ex {
-    margin: 0;
-    padding: 10px;
-    background: var(--bg);
-    border: 1px solid var(--line);
-    border-radius: 5px;
-    font: 400 11.5px/1.5 var(--mono);
-    color: var(--fg);
-    overflow-x: auto;
-    white-space: pre;
-    word-break: normal;
-    overflow-wrap: normal;
-  }
+  .api-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 14px; }
+  .api-card { background: var(--well); border: 2px solid var(--ink); box-shadow: 3px 3px 0 var(--shadow); display: flex; flex-direction: column; }
+  .api-top { padding: 6px 10px; border-bottom: 2px solid var(--ink); font: 700 12px/1.2 var(--mono); color: #231e1b; display: flex; justify-content: space-between; }
+  .api-card:nth-child(1) .api-top { background: var(--peach); }
+  .api-card:nth-child(2) .api-top { background: var(--sage); }
+  .api-card:nth-child(3) .api-top { background: var(--butter); }
+  .api-card:nth-child(4) .api-top { background: var(--lavender); }
+  .api-inner { padding: 11px 12px 12px; display: flex; flex-direction: column; gap: 9px; flex: 1; }
+  .api-desc { margin: 0; font-size: 12.5px; color: var(--ink-soft); }
+  .api-ex { margin: 0; margin-top: auto; padding: 8px 9px; background: var(--paper); border: 1.5px solid var(--ink); font: 400 11.5px/1.45 var(--mono); overflow-x: auto; white-space: pre; }
 
-  footer {
-    padding: 28px 0 40px;
-    font: 400 12.5px/1.6 var(--mono);
-    color: var(--mut);
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 10px 16px;
+  .statusbar {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px;
+    padding: 10px 14px; background: var(--paper); border: 2px solid var(--ink); box-shadow: 4px 4px 0 var(--shadow);
+    font: 600 12px/1.3 var(--mono);
   }
-  footer a { text-decoration: none; }
-  footer a:hover { color: var(--brand); }
+  .statusbar a { text-decoration: none; padding: 2px 6px; border: 1.5px solid transparent; }
+  .statusbar a:hover { background: var(--sage); color: #231e1b; border-color: var(--ink); }
 
   @media (max-width: 720px) {
-    .api-list, .mint-grid { grid-template-columns: minmax(0, 1fr); }
-  }
-  @media (max-width: 600px) {
-    .wrap { padding: 0 16px; }
-    .hero { padding: 34px 0 32px; }
-    section { padding: 34px 0; }
-    .play-card { padding: 14px; }
-    .actions .btn { flex: 1 1 auto; }
+    .hero-grid { grid-template-columns: minmax(0, 1fr); }
+    .desk-scene { flex-direction: row; justify-content: center; }
+    .slot-bay, .lcd-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .api-grid, .mint-grid { grid-template-columns: minmax(0, 1fr); }
+    .hide-sm { display: none; }
   }
 </style>
 </head>
 <body>
 
-<div class="wrap">
-  <header class="topbar">
-    <a class="brand" href="/">
-      <span class="mark" aria-hidden="true"><span></span><span></span><span></span></span>
+<header class="menubar">
+  <div class="menu-left">
+    <a class="menu-brand" href="/">
+      <svg width="18" height="18" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
+        <path d="M2 1h9l3 3v11H2V1z" fill="var(--peach)" stroke="var(--ink)" stroke-width="1.5"/>
+        <rect x="4" y="3" width="6" height="4" fill="var(--paper)" stroke="var(--ink)" stroke-width="1"/>
+        <rect x="4" y="10" width="8" height="1.5" fill="var(--ink)"/>
+        <rect x="4" y="12.5" width="5" height="1.5" fill="var(--ink)"/>
+      </svg>
       <span>lobe</span>
     </a>
-    <nav class="nav" aria-label="Primary">
-      <a href="#try">Try it</a>
-      <a href="#api">API</a>
-      <a href="#api">MCP</a>
-      <a href="https://github.com/acoyfellow/lobe" target="_blank" rel="noreferrer">GitHub</a>
-      <a href="https://spore.customer0.dev/acoyfellow/lobe" target="_blank" rel="noreferrer">Spore</a>
-      <button type="button" class="theme-btn" id="btnTheme" aria-label="Toggle theme">Theme</button>
-    </nav>
-  </header>
+    <button type="button" class="stack-tab active" data-card="all">All</button>
+    <button type="button" class="stack-tab" data-card="c1">1:Intro</button>
+    <button type="button" class="stack-tab" data-card="c2">2:Deck</button>
+    <button type="button" class="stack-tab" data-card="c3">3:API</button>
+  </div>
+  <div class="menu-right">
+    <span class="colo-chip hide-sm"><i class="led"></i>19 DOs · EDGE</span>
+    <button type="button" class="lamp-toggle" id="btnLamp" aria-label="Cycle desk lamp lighting">
+      <span id="lampIcon">☀</span>
+      <span id="lampLabel">Day Desk</span>
+    </button>
+  </div>
+</header>
 
-  <main>
-    <div class="hero">
-      <h1>Tiny hot-swappable cartridges for models on Cloudflare.</h1>
-      <p class="lead">
-        Keep one base model warm on Durable Objects and snap behaviors on in 13 ms.
-        Stack multiple <code>.lobe</code> cartridges, mint new ones from a prompt, or let any agent call them over MCP.
-      </p>
+<main class="desktop" id="top">
 
-      <div class="code-card">
-        <div class="code-head">
-          <span>quick start</span>
-          <button type="button" class="copy-btn" data-copy="quickstart">Copy</button>
+  <section class="win" data-card-id="c1">
+    <div class="win-bar">
+      <span class="win-box" aria-hidden="true"></span>
+      <span class="win-title">lobe.stack · card 1 of 3</span>
+      <span class="win-badge">13 ms swap</span>
+    </div>
+    <div class="win-body">
+      <div class="hero-grid">
+        <div>
+          <div class="eyebrow">● WARM SPINE · 33 KiB CARTRIDGES · $0 IDLE</div>
+          <h1>Tiny hot-swappable cartridges for models on Cloudflare.</h1>
+          <p class="lead">
+            Keep one base model warm on Durable Objects and snap behaviors on in 13 ms.
+            Stack multiple <code>.lobe</code> cartridges, mint new ones from a prompt, or let any agent call them over MCP.
+          </p>
+          <div class="key-row">
+            <a class="keycap primary" href="#try">▶ Try it live</a>
+            <a class="keycap sage" href="#api">API &amp; MCP</a>
+            <a class="keycap" href="https://github.com/acoyfellow/lobe" target="_blank" rel="noreferrer">GitHub ↗</a>
+            <a class="keycap" href="https://spore.customer0.dev/acoyfellow/lobe" target="_blank" rel="noreferrer">Spore ↗</a>
+          </div>
+        </div>
+
+        <button type="button" class="desk-scene" id="deskScene" title="Click to cycle desk lamp mood">
+          <svg width="124" height="108" viewBox="0 0 62 54" shape-rendering="crispEdges" aria-hidden="true">
+            <polygon points="34,16 56,16 60,46 22,46" fill="var(--lamp-bulb)" fill-opacity="0.30"/>
+            <rect x="2" y="46" width="58" height="4" fill="var(--chrome)" stroke="var(--ink)" stroke-width="1.5"/>
+            <rect x="8" y="37" width="12" height="9" fill="var(--peach)" stroke="var(--ink)" stroke-width="1.5"/>
+            <rect x="6" y="35" width="16" height="3" fill="var(--peach-hi)" stroke="var(--ink)" stroke-width="1.5"/>
+            <rect x="11" y="25" width="6" height="10" fill="var(--sage)" stroke="var(--ink)" stroke-width="1.5"/>
+            <rect x="6" y="28" width="6" height="6" fill="var(--sage)" stroke="var(--ink)" stroke-width="1.5"/>
+            <rect x="16" y="27" width="6" height="7" fill="var(--sage)" stroke="var(--ink)" stroke-width="1.5"/>
+            <rect x="13" y="21" width="4" height="5" fill="var(--sage)" stroke="var(--ink)" stroke-width="1.5"/>
+            <rect x="39" y="43" width="14" height="3" fill="var(--lavender)" stroke="var(--ink)" stroke-width="1.5"/>
+            <rect x="45" y="22" width="3" height="21" fill="var(--ink)"/>
+            <rect x="38" y="12" width="14" height="4" fill="var(--ink)"/>
+            <polygon points="32,16 48,16 45,10 35,10" fill="var(--butter)" stroke="var(--ink)" stroke-width="1.5"/>
+            <rect x="37" y="16" width="6" height="2" fill="var(--lamp-bulb)"/>
+            <rect x="23" y="42" width="12" height="4" fill="var(--sky)" stroke="var(--ink)" stroke-width="1.5"/>
+            <rect x="24" y="38" width="12" height="4" fill="var(--butter)" stroke="var(--ink)" stroke-width="1.5"/>
+          </svg>
+          <span class="desk-caption">click lamp ↻</span>
+        </button>
+      </div>
+
+      <div class="code-frame">
+        <div class="code-bar">
+          <span>quick_start.mjs</span>
+          <button type="button" class="keycap sm" data-copy="quickstart">Copy</button>
         </div>
         <pre class="code" id="quickstart"><span class="kw">const</span> { lobeId } = <span class="kw">await</span> lobe.mint({ name: <span class="str">"strict-json"</span>, task: <span class="str">"Valid minified JSON only"</span> });
 <span class="kw">const</span> res = <span class="kw">await</span> lobe.run({
@@ -436,104 +539,129 @@
 <span class="kw">const</span> check = <span class="kw">await</span> lobe.eval({ lobes: [<span class="str">"math-json"</span>] });</pre>
       </div>
 
-      <div class="mcp-bar">
-        <div><span>MCP endpoint:</span> <strong id="mcpUrl">https://lobe.customer0.dev/mcp</strong></div>
-        <button type="button" class="copy-btn" data-copy="mcpUrl">Copy URL</button>
-      </div>
-
-      <div class="actions">
-        <a class="btn btn-primary" href="#try">Try it live</a>
-        <a class="btn" href="https://github.com/acoyfellow/lobe" target="_blank" rel="noreferrer">GitHub</a>
-        <a class="btn" href="https://spore.customer0.dev/acoyfellow/lobe" target="_blank" rel="noreferrer">Spore</a>
+      <div class="mcp-strip">
+        <div><span>MCP ENDPOINT ›</span> <span id="mcpUrl">https://lobe.customer0.dev/mcp</span></div>
+        <button type="button" class="keycap sm" data-copy="mcpUrl">Copy URL</button>
       </div>
     </div>
+  </section>
 
-    <section id="try">
-      <h2>Try it</h2>
-      <p class="sub">Pick 1 or 2 cartridges to stack on the warm model, enter a prompt, and run it live on EDGE.</p>
-
-      <div class="play-card">
-        <label class="fld">Cartridges (click to toggle stack)</label>
-        <div class="pill-row" id="pillRow"></div>
-
-        <label class="fld" for="promptInput">Prompt</label>
-        <textarea id="promptInput">Return a JSON object with key "zip_regex" whose value is a JavaScript regex matching valid US 5-digit ZIP codes.</textarea>
-
-        <div class="run-row" style="flex-wrap:wrap;gap:10px;">
-          <span class="mono" id="stackNote" style="font-size:12px;color:var(--mut);">stack: strict-json + code-regex</span>
-          <div style="display:flex;align-items:center;gap:12px;margin-left:auto;">
-            <label for="chkVerify" style="display:inline-flex;align-items:center;gap:6px;min-height:32px;font-size:12px;color:var(--mut);cursor:pointer;">
-              <input type="checkbox" id="chkVerify" checked style="width:16px;height:16px;accent-color:var(--brand);" />
-              <span>Verify (Best-of-4)</span>
-            </label>
-            <button type="button" class="btn btn-primary" id="btnRun">Run</button>
-          </div>
+  <section class="win" id="try" data-card-id="c2">
+    <div class="win-bar">
+      <span class="win-box inner" aria-hidden="true"></span>
+      <span class="win-title">cartridge.deck · card 2 of 3</span>
+      <span class="win-badge">EDGE</span>
+    </div>
+    <div class="win-body">
+      <div class="deck-head">
+        <div>
+          <h2>Try it</h2>
+          <p class="deck-sub">Snap 1–4 cartridges onto the warm model on EDGE. Click a seated slot to inspect its <code>.lobe</code> header.</p>
         </div>
-
-        <div class="meta-line">
-          <span>swap: <strong id="mSwap">13 ms</strong></span>
-          <span>wall: <strong id="mWall">—</strong></span>
-          <span>guard: <strong id="mGuard" class="ok">ok</strong></span>
-          <span>verify: <strong id="mVerify" class="ok">—</strong></span>
-        </div>
-
-        <div class="out-box" id="outBox">{"zip_regex": "^\d{5}$"}</div>
-
-        <details class="mint">
-          <summary>+ Mint a new .lobe cartridge</summary>
-          <div class="mint-grid">
-            <div>
-              <label class="fld" for="mintName">Name</label>
-              <input type="text" id="mintName" placeholder="sql-lite" />
-            </div>
-            <div>
-              <label class="fld" for="mintTask">Behavior</label>
-              <input type="text" id="mintTask" placeholder="Reply with valid SQLite SQL only" />
-            </div>
-          </div>
-          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;">
-            <button type="button" class="btn" id="btnMint" style="min-height:36px;padding:7px 14px;">Mint .lobe</button>
-            <span class="mono" id="mintMsg" style="font-size:12px;color:var(--mut);"></span>
-          </div>
-        </details>
+        <button type="button" class="crank-btn" id="btnCrank" title="Playdate crank: cycle sample prompts">
+          <span class="crank-wheel" id="crankWheel"></span>
+          <span>Crank Prompt</span>
+        </button>
       </div>
-    </section>
 
-    <section id="api">
-      <h2>API &amp; MCP</h2>
-      <p class="sub">Zero SDK lock-in. Works from curl, Workers, Node, CLI, or any MCP client. Also exposes <code>GET /v1/lobe/list</code>, <code>inspect</code>, and <code>download</code>.</p>
+      <div class="slot-bay" id="slotBay"></div>
+      <div class="hex-strip" id="hexStrip"></div>
 
-      <div class="api-list">
-        <div class="api-item">
-          <p class="api-route">POST /v1/lobe/mint</p>
-          <p class="api-desc">Create a ~33 KiB <code>.lobe</code> cartridge from a task description and save it to R2.</p>
-          <pre class="api-ex">{"name":"strict-json","task":"Valid JSON only"}</pre>
-        </div>
+      <label class="fld">Cartridges (click to snap / eject)</label>
+      <div class="cart-tray" id="pillRow"></div>
 
-        <div class="api-item">
-          <p class="api-route">POST /v1/lobe/run</p>
-          <p class="api-desc">Mount and stack 1..N cartridges on the warm model and run with early-stop drift guard.</p>
-          <pre class="api-ex">{"lobes":["strict-json"],"prompt":"...","verify":true,"best_of":4}</pre>
-        </div>
+      <label class="fld" for="promptInput">Prompt</label>
+      <textarea id="promptInput">Return a JSON object with key "zip_regex" whose value is a JavaScript regex matching valid US 5-digit ZIP codes.</textarea>
 
-        <div class="api-item">
-          <p class="api-route">POST /v1/lobe/eval</p>
-          <p class="api-desc">Check cartridge accuracy and get a signed receipt back.</p>
-          <pre class="api-ex">{"lobes":["math-json"]}</pre>
-        </div>
-
-        <div class="api-item">
-          <p class="api-route">POST /mcp</p>
-          <p class="api-desc">Streamable HTTP MCP server exposing <code>lobe_list</code>, <code>lobe_inspect</code>, <code>lobe_mint</code>, <code>lobe_run</code>, and <code>lobe_eval</code>.</p>
-          <pre class="api-ex">{"jsonrpc":"2.0","id":1,"method":"tools/list"}</pre>
+      <div class="run-bar">
+        <label class="check-pill" for="chkVerify">
+          <input type="checkbox" id="chkVerify" checked />
+          <span>Verify (Best-of-4)</span>
+        </label>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <span class="mono" id="stackNote" style="font-size:11.5px;color:var(--ink-soft);"></span>
+          <button type="button" class="keycap primary" id="btnRun">▶ Run</button>
         </div>
       </div>
-    </section>
-  </main>
 
-  <footer>
+      <div class="lcd-strip">
+        <div class="lcd-cell"><span>Swap</span><strong id="mSwap">13 ms</strong></div>
+        <div class="lcd-cell"><span>Wall</span><strong id="mWall">—</strong></div>
+        <div class="lcd-cell"><span>Guard</span><strong id="mGuard" class="ok">ok</strong></div>
+        <div class="lcd-cell"><span>Verify</span><strong id="mVerify" class="ok">—</strong></div>
+      </div>
+
+      <div class="out-screen" id="outBox">{"zip_regex": "^\\d{5}$"}</div>
+
+      <details class="mint">
+        <summary>+ Mint a new .lobe cartridge</summary>
+        <div class="mint-grid">
+          <div>
+            <label class="fld" for="mintName">Name</label>
+            <input type="text" id="mintName" placeholder="sql-lite" />
+          </div>
+          <div>
+            <label class="fld" for="mintTask">Behavior</label>
+            <input type="text" id="mintTask" placeholder="Reply with valid SQLite SQL only" />
+          </div>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;">
+          <button type="button" class="keycap sage sm" id="btnMint">Mint .lobe</button>
+          <span class="mono" id="mintMsg" style="font-size:12px;color:var(--ink-soft);"></span>
+        </div>
+      </details>
+    </div>
+  </section>
+
+  <section class="win" id="api" data-card-id="c3">
+    <div class="win-bar">
+      <span class="win-box" aria-hidden="true"></span>
+      <span class="win-title">api_and_mcp.ref · card 3 of 3</span>
+      <span class="win-badge">zero SDK</span>
+    </div>
+    <div class="win-body">
+      <div class="deck-head" style="margin-bottom:4px;">
+        <div>
+          <h2>API &amp; MCP</h2>
+          <p class="deck-sub">Zero SDK lock-in. Works from curl, Workers, Node, CLI, or any MCP client. Also exposes <code>GET /v1/lobe/list</code>, <code>inspect</code>, and <code>download</code>.</p>
+        </div>
+      </div>
+      <div class="api-grid">
+        <article class="api-card">
+          <div class="api-top"><span>POST /v1/lobe/mint</span><span>33 KiB</span></div>
+          <div class="api-inner">
+            <p class="api-desc">Create a ~33 KiB <code>.lobe</code> cartridge from a task description and save it to R2.</p>
+            <pre class="api-ex">{"name":"strict-json","task":"Valid JSON only"}</pre>
+          </div>
+        </article>
+        <article class="api-card">
+          <div class="api-top"><span>POST /v1/lobe/run</span><span>13 ms</span></div>
+          <div class="api-inner">
+            <p class="api-desc">Mount and stack 1..4 cartridges on the warm model and run with early-stop drift guard.</p>
+            <pre class="api-ex">{"lobes":["strict-json"],"prompt":"...","verify":true,"best_of":4}</pre>
+          </div>
+        </article>
+        <article class="api-card">
+          <div class="api-top"><span>POST /v1/lobe/eval</span><span>SHA-256</span></div>
+          <div class="api-inner">
+            <p class="api-desc">Check cartridge accuracy and get a signed receipt back.</p>
+            <pre class="api-ex">{"lobes":["math-json"]}</pre>
+          </div>
+        </article>
+        <article class="api-card">
+          <div class="api-top"><span>POST /mcp</span><span>JSON-RPC</span></div>
+          <div class="api-inner">
+            <p class="api-desc">Streamable HTTP MCP server exposing <code>lobe_list</code>, <code>lobe_inspect</code>, <code>lobe_mint</code>, <code>lobe_run</code>, and <code>lobe_eval</code>.</p>
+            <pre class="api-ex">{"jsonrpc":"2.0","id":1,"method":"tools/list"}</pre>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <footer class="statusbar">
     <div>lobe · MIT · EDGE</div>
-    <div style="display:flex;flex-wrap:wrap;gap:14px;">
+    <div style="display:flex;flex-wrap:wrap;gap:8px;">
       <a href="https://github.com/acoyfellow/lobe" target="_blank" rel="noreferrer">GitHub</a>
       <a href="https://spore.customer0.dev/acoyfellow/lobe" target="_blank" rel="noreferrer">Spore</a>
       <a href="https://cosmic.customer0.dev/" target="_blank" rel="noreferrer">COSMIC</a>
@@ -541,25 +669,65 @@
       <a href="/llms.txt">/llms.txt</a>
     </div>
   </footer>
-</div>
+
+</main>
 
 <script>
-let cartridges = ["strict-json", "code-regex", "math-json", "factual-concise"];
+const LAMPS = [
+  { id: "day", icon: "☀", label: "Day Desk" },
+  { id: "golden", icon: "◐", label: "Golden Hour" },
+  { id: "night", icon: "☾", label: "Night Lamp" }
+];
+let lampIdx = 0;
+
+let cartridges = [
+  { id: "strict-json", kb: "33.5", crc: "4e9a21c8" },
+  { id: "code-regex", kb: "33.6", crc: "bb83814c" },
+  { id: "math-json", kb: "33.5", crc: "71c40f92" },
+  { id: "factual-concise", kb: "33.6", crc: "9d204b1a" }
+];
 let stack = ["strict-json", "code-regex"];
+let inspectedId = "strict-json";
+let crankDeg = 0;
+
+const SAMPLES = [
+  { stack: ["strict-json", "code-regex"], prompt: 'Return a JSON object with key "zip_regex" whose value is a JavaScript regex matching valid US 5-digit ZIP codes.' },
+  { stack: ["math-json"], prompt: 'Compute 17 * 24 + 8 and return {"result": ...} as minified JSON.' },
+  { stack: ["factual-concise"], prompt: 'What is the capital of France? One sentence.' },
+  { stack: ["code-regex"], prompt: 'Single anchored JS regex for ISO-8601 date YYYY-MM-DD.' }
+];
+let sampleIdx = 0;
 
 const pillRow = document.getElementById("pillRow");
+const slotBay = document.getElementById("slotBay");
+const hexStrip = document.getElementById("hexStrip");
 const stackNote = document.getElementById("stackNote");
 const promptInput = document.getElementById("promptInput");
 const outBox = document.getElementById("outBox");
 const mSwap = document.getElementById("mSwap");
 const mWall = document.getElementById("mWall");
 const mGuard = document.getElementById("mGuard");
+const mVerify = document.getElementById("mVerify");
 
-document.getElementById("btnTheme").addEventListener("click", () => {
-  const root = document.documentElement;
-  const cur = root.getAttribute("data-theme");
-  const isLight = cur === "light" || (!cur && window.matchMedia("(prefers-color-scheme: light)").matches);
-  root.setAttribute("data-theme", isLight ? "dark" : "light");
+function cycleLamp() {
+  lampIdx = (lampIdx + 1) % LAMPS.length;
+  const l = LAMPS[lampIdx];
+  document.documentElement.setAttribute("data-lamp", l.id);
+  document.getElementById("lampIcon").textContent = l.icon;
+  document.getElementById("lampLabel").textContent = l.label;
+}
+document.getElementById("btnLamp").addEventListener("click", cycleLamp);
+document.getElementById("deskScene").addEventListener("click", cycleLamp);
+
+document.querySelectorAll(".stack-tab").forEach((tab) => {
+  tab.addEventListener("click", () => {
+    document.querySelectorAll(".stack-tab").forEach((t) => t.classList.remove("active"));
+    tab.classList.add("active");
+    const target = tab.dataset.card;
+    document.querySelectorAll(".win[data-card-id]").forEach((w) => {
+      w.classList.toggle("hidden", target !== "all" && w.dataset.cardId !== target);
+    });
+  });
 });
 
 document.querySelectorAll("[data-copy]").forEach((btn) => {
@@ -569,27 +737,65 @@ document.querySelectorAll("[data-copy]").forEach((btn) => {
     try {
       await navigator.clipboard.writeText(el.textContent.trim());
       const old = btn.textContent;
-      btn.textContent = "Copied";
-      setTimeout(() => { btn.textContent = old; }, 1200);
+      btn.textContent = "Copied!";
+      setTimeout(() => { btn.textContent = old; }, 1100);
     } catch {}
   });
 });
 
-function renderPills() {
+function renderDeck() {
+  slotBay.innerHTML = "";
+  for (let i = 0; i < 4; i++) {
+    const id = stack[i];
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "slot" + (id ? " filled" : "");
+    if (id) btn.dataset.tint = String(i);
+    btn.innerHTML = '<span class="slot-num">SLOT 0' + (i + 1) + '</span><span class="slot-name">' + (id ? "■ " + id : "— empty —") + '</span>';
+    if (id) btn.addEventListener("click", () => { inspectedId = id; renderHex(); });
+    slotBay.appendChild(btn);
+  }
   pillRow.innerHTML = "";
-  for (const id of cartridges) {
+  cartridges.forEach((c, idx) => {
+    const on = stack.includes(c.id);
     const b = document.createElement("button");
     b.type = "button";
-    b.className = "lobe-pill" + (stack.includes(id) ? " active" : "");
-    b.textContent = (stack.includes(id) ? "✓ " : "+ ") + id;
+    b.className = "cart" + (on ? " active" : "");
+    b.dataset.i = String(idx % 5);
+    b.innerHTML = '<span class="grip" aria-hidden="true"><i></i><i></i><i></i></span><span>' + (on ? "✓ " : "+ ") + c.id + '</span><span style="opacity:0.65;font-size:10.5px;">' + c.kb + 'K</span>';
     b.addEventListener("click", () => {
-      stack = stack.includes(id) ? stack.filter((x) => x !== id) : [...stack, id];
-      renderPills();
+      if (on) {
+        stack = stack.filter((x) => x !== c.id);
+      } else if (stack.length < 4) {
+        stack = [...stack, c.id];
+        inspectedId = c.id;
+      }
+      renderDeck();
     });
     pillRow.appendChild(b);
-  }
-  stackNote.textContent = "stack: " + (stack.length ? stack.join(" + ") : "base");
+  });
+  stackNote.textContent = stack.length ? stack.join(" + ") : "base (0)";
+  renderHex();
 }
+
+function renderHex() {
+  const c = cartridges.find((x) => x.id === inspectedId) || cartridges[0];
+  hexStrip.innerHTML =
+    '<span><strong>HDR</strong> 4C 4F 42 45 ("LOBE") · v2 · rank=2</span>' +
+    '<span><strong>CART</strong> ' + c.id + '.lobe (' + c.kb + ' KB)</span>' +
+    '<span><strong>SPINE</strong> 4c464d3231326230 · <strong>CRC32</strong> ' + c.crc + '</span>';
+}
+
+document.getElementById("btnCrank").addEventListener("click", () => {
+  crankDeg += 90;
+  document.getElementById("crankWheel").style.transform = "rotate(" + crankDeg + "deg)";
+  sampleIdx = (sampleIdx + 1) % SAMPLES.length;
+  const s = SAMPLES[sampleIdx];
+  stack = [...s.stack];
+  inspectedId = stack[0] || cartridges[0].id;
+  promptInput.value = s.prompt;
+  renderDeck();
+});
 
 async function loadList() {
   try {
@@ -597,8 +803,12 @@ async function loadList() {
     if (!res.ok) return;
     const d = await res.json();
     if (Array.isArray(d.lobes) && d.lobes.length) {
-      cartridges = d.lobes.map((x) => x.id);
-      renderPills();
+      cartridges = d.lobes.map((x) => ({
+        id: x.id,
+        kb: ((x.bytes || 33532) / 1024).toFixed(1),
+        crc: x.crc32 || "00000000"
+      }));
+      renderDeck();
     }
   } catch {}
 }
@@ -617,8 +827,8 @@ document.getElementById("btnRun").addEventListener("click", async (e) => {
         prompt: promptInput.value.trim(),
         max_tokens: 28,
         critic: true,
-        verify: document.getElementById("chkVerify").checked ? true : undefined,
-      }),
+        verify: document.getElementById("chkVerify").checked ? true : undefined
+      })
     });
     const d = await res.json();
     if (!res.ok) throw new Error(d.error || "Run failed");
@@ -632,7 +842,6 @@ document.getElementById("btnRun").addEventListener("click", async (e) => {
       mGuard.textContent = "ok";
       mGuard.className = "ok";
     }
-    const mVerify = document.getElementById("mVerify");
     if (d.bestOf) {
       if (d.bestOf.repaired) {
         mVerify.textContent = "repaired (" + d.bestOf.attempts + " tries)";
@@ -652,7 +861,7 @@ document.getElementById("btnRun").addEventListener("click", async (e) => {
     outBox.textContent = "Error: " + err.message;
   } finally {
     btn.disabled = false;
-    btn.textContent = "Run";
+    btn.textContent = "▶ Run";
   }
 });
 
@@ -661,21 +870,24 @@ document.getElementById("btnMint").addEventListener("click", async (e) => {
   const msg = document.getElementById("mintMsg");
   const name = document.getElementById("mintName").value.trim();
   const task = document.getElementById("mintTask").value.trim();
-  if (!task) { msg.textContent = "Add a short behavior first."; return; }
+  if (!task) { msg.textContent = "Enter a behavior first."; return; }
   btn.disabled = true;
   msg.textContent = "Minting...";
   try {
     const res = await fetch("/v1/lobe/mint", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ name: name || undefined, task }),
+      body: JSON.stringify({ name: name || undefined, task })
     });
     const d = await res.json();
     if (!res.ok) throw new Error(d.error || "Mint failed");
-    msg.textContent = "Saved " + d.lobeId + ".lobe (" + Math.round(d.bytes / 1024) + " KB)";
-    if (!cartridges.includes(d.lobeId)) cartridges.push(d.lobeId);
-    if (!stack.includes(d.lobeId)) stack.push(d.lobeId);
-    renderPills();
+    msg.textContent = "Minted " + d.lobeId + " (" + d.bytes + " B, crc32 " + d.crc32 + ")";
+    if (!cartridges.some((x) => x.id === d.lobeId)) {
+      cartridges.push({ id: d.lobeId, kb: ((d.bytes || 33532) / 1024).toFixed(1), crc: d.crc32 || "00000000" });
+    }
+    if (!stack.includes(d.lobeId) && stack.length < 4) stack.push(d.lobeId);
+    inspectedId = d.lobeId;
+    renderDeck();
   } catch (err) {
     msg.textContent = "Error: " + err.message;
   } finally {
@@ -683,11 +895,8 @@ document.getElementById("btnMint").addEventListener("click", async (e) => {
   }
 });
 
-renderPills();
+renderDeck();
 loadList();
-if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("/sw.js").catch(() => {});
-}
 </script>
 </body>
 </html>
