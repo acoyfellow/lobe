@@ -249,6 +249,7 @@ export async function runLobeStack(env, coord, body) {
     criticConfig: body?.criticConfig,
     temperature: baseTemp,
     seed: baseSeed,
+    enumValues: verifier && verifier.type === "enum" ? verifier.values : null,
   });
 
   let finalText = primary.text;

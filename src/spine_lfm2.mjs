@@ -51,9 +51,35 @@ export function scanHeadLogitsWithMargin(lview, biasIds, biasVals, sampleOpts = 
     if (idx < lview.length) lview[idx] += biasVals[i];
   }
 
+  const allowed = sampleOpts && Array.isArray(sampleOpts.allowedLocalIds) ? sampleOpts.allowedLocalIds : null;
+  if (allowed && allowed.length === 0) {
+    return { maxVal: -Infinity, secondMaxVal: -Infinity, argmaxLocal: 0, sampledVal: -Infinity, sampledLocal: 0, sumExp: 0, sumExpD: 0 };
+  }
   let maxVal = -Infinity;
   let secondMaxVal = -Infinity;
   let argmaxLocal = 0;
+  if (allowed) {
+    for (let k = 0; k < allowed.length; k++) {
+      const i = allowed[k];
+      if (i < 0 || i >= lview.length) continue;
+      const v = lview[i];
+      if (v > maxVal) {
+        secondMaxVal = maxVal;
+        maxVal = v;
+        argmaxLocal = i;
+      } else if (v > secondMaxVal) {
+        secondMaxVal = v;
+      }
+    }
+    let sumExp = 0, sumExpD = 0;
+    for (let k = 0; k < allowed.length; k++) {
+      const i = allowed[k];
+      if (i < 0 || i >= lview.length) continue;
+      const d = lview[i] - maxVal;
+      if (d > -20) { const e = Math.exp(d); sumExp += e; sumExpD += e * d; }
+    }
+    return { maxVal, secondMaxVal, argmaxLocal, sampledVal: maxVal, sampledLocal: argmaxLocal, sumExp, sumExpD };
+  }
   for (let i = 0; i < lview.length; i++) {
     const v = lview[i];
     if (v > maxVal) {
@@ -772,12 +798,28 @@ export class LfmCoordDO extends DurableObject {
         const xArr = new Float32Array(H);
         xArr.set(lastOut.subarray((lastCh.len - 1) * H, lastCh.len * H));
         if (this.activeLobe) applyComposedDeltas(xArr, this.activeLobe);
-        const sampleOpts = temperature > 0
+        const enumMap = new Map();
+        let h0Allowed = null, h1Allowed = null;
+        if (Array.isArray(opts.enumValues) && opts.enumValues.length > 0) {
+          h0Allowed = [];
+          h1Allowed = [];
+          for (const val of opts.enumValues) {
+            const ids = tok.encode(String(val));
+            if (!ids.length) continue;
+            const tid = ids[0];
+            if (!enumMap.has(tid)) enumMap.set(tid, String(val));
+            if (tid < h0End) h0Allowed.push(tid);
+            else h1Allowed.push(tid - h0End);
+          }
+        }
+        const baseSampleOpts = temperature > 0
           ? { temperature, seed: (baseSeed + Math.imul(1, 2654435761)) >>> 0 }
-          : null;
+          : {};
+        const p0Opts = h0Allowed ? { ...baseSampleOpts, allowedLocalIds: h0Allowed } : (temperature > 0 ? baseSampleOpts : null);
+        const p1Opts = h1Allowed ? { ...baseSampleOpts, allowedLocalIds: h1Allowed } : (temperature > 0 ? baseSampleOpts : null);
         const [p0, p1] = await Promise.all([
-          S.heads[0].project(xArr.buffer, sampleOpts),
-          S.heads[1].project(xArr.buffer, sampleOpts),
+          S.heads[0].project(xArr.buffer, p0Opts),
+          S.heads[1].project(xArr.buffer, p1Opts),
         ]);
         if (p0.wasmMib > maxWasmMib) maxWasmMib = p0.wasmMib;
         if (p1.wasmMib > maxWasmMib) maxWasmMib = p1.wasmMib;
@@ -793,6 +835,35 @@ export class LfmCoordDO extends DurableObject {
       let abortReason = null;
       let abortStep = -1;
       const tDecode = performance.now();
+
+      if (Array.isArray(opts.enumValues) && opts.enumValues.length > 0) {
+        const { p0, p1 } = lastProj;
+        const winId = p0.maxVal >= p1.maxVal ? p0.argmaxId : p1.argmaxId;
+        let winLabel = null;
+        for (const val of opts.enumValues) {
+          const ids = tok.encode(String(val));
+          if (ids.length && ids[0] === winId) { winLabel = String(val); break; }
+        }
+        if (winLabel !== null) {
+          const totalMs = Math.round(performance.now() - tTotal);
+          return {
+            ok: true,
+            text: winLabel,
+            tokens: 1,
+            promptTokens: promptIds.length,
+            prefillMs,
+            decodeMs: 0,
+            totalMs,
+            enumConstrained: true,
+            abortedEarly: false,
+            abortReason: null,
+            abortStep: -1,
+            criticTrace: [],
+            lobeSwap: swapInfo,
+            maxWasmMib,
+          };
+        }
+      }
 
       for (let step = 0; step < maxTokens; step++) {
         const { p0, p1, hidden } = lastProj;
