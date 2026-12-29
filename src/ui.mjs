@@ -838,7 +838,7 @@ export function renderLobeUi(colo = "EDGE") {
       <div class="duel-box">
         <div class="deck-head" style="margin-bottom:10px;">
           <div>
-            <label class="fld" style="margin:0;">Dogfood Live Duel · lobe:shell-guard (crc32 30f9443a)</label>
+            <label class="fld" style="margin:0;">Dogfood Live Duel · 3 Blind 1 KB Tasks + Custom Cartridges</label>
             <div style="font-size:11.5px;color:var(--ink-soft);">Test any shell command live against Stage 1+2 Cascade (~9 ms) or Pure-Neural Stage 2 (<code>cascade: false</code>) and inspect raw <code>enumLogits</code>.</div>
           </div>
         </div>
@@ -890,6 +890,27 @@ export function renderLobeUi(colo = "EDGE") {
         </table>
       </div>
 
+      <div class="hc-duel" style="margin-top:16px">
+        <label class="fld" style="margin:0 0 6px;">M5 · Train Your Own 1 KB .lobe on Cloudflare Workers (~150 ms)</label>
+        <div style="font-size:12px;opacity:.82;margin-bottom:8px">Paste labeled examples (<code>LABEL | text</code>), compile a 1,032-byte Int8 Tier-0 <code>.lobe</code> cartridge live on Workers + R2, and test it immediately with 0 GPUs.</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px">
+          <input id="m5-slug" type="text" value="urgency-router-demo" style="font:inherit;font-size:12px;padding:4px 8px;border:1px solid var(--ink);background:var(--bg);color:var(--ink);width:190px" />
+          <input id="m5-labels" type="text" value="NORMAL,URGENT" style="font:inherit;font-size:12px;padding:4px 8px;border:1px solid var(--ink);background:var(--bg);color:var(--ink);width:150px" />
+          <button type="button" class="btn-pri" id="m5-train-btn" style="padding:5px 12px;font-size:12px">⚡ Train 1 KB .lobe</button>
+        </div>
+        <textarea id="m5-examples" rows="4" style="width:100%;font:inherit;font-size:11px;padding:6px;border:1px solid var(--ink);background:var(--bg);color:var(--ink);margin-bottom:6px">URGENT | production database is down 500 errors everywhere
+URGENT | sev1 outage critical checkout failing for all users
+URGENT | auth service unreachable emergency rollback needed
+NORMAL | update footer copyright year to 2026
+NORMAL | tweak button padding on settings page
+NORMAL | add dark mode icon to docs sidebar</textarea>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:6px">
+          <input id="m5-test-input" type="text" value="sev1 critical production checkout failing" style="flex:1;min-width:200px;font:inherit;font-size:12px;padding:4px 8px;border:1px solid var(--ink);background:var(--bg);color:var(--ink)" />
+          <button type="button" class="btn-sec" id="m5-test-btn" style="padding:5px 12px;font-size:12px">▶ Test Live</button>
+        </div>
+        <div id="m5-status" style="font-size:12px;opacity:.85">Ready — click ⚡ Train 1 KB .lobe to compile on Cloudflare Workers.</div>
+        <div style="margin-top:8px;font-size:11px;opacity:.82">Drop-in Cloudflare Worker middleware: <a href="/middleware.js" target="_blank" rel="noopener"><code>GET /middleware.js</code> ↗</a></div>
+      </div>
       <label class="fld" style="margin-top:16px;">Loop #2B · Multi-Spine Registry (from /v1/lobe/spines)</label>
       <div class="spine-grid" id="spineGrid"></div>
     </div>
