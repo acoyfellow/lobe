@@ -563,8 +563,8 @@ export async function chatCompletions(env, coord, body, getPager = null) {
   }
 
   const rawModel = String(body?.model || "");
-  if (body?.cascade === "tier0") {
-    const cleanLobe = (lobes[0] || "").replace(/@1do$/, "");
+  if (body?.cascade === "tier0" || body?.cascade === "tier0-ai") {
+    const cleanLobe = (lobes[0] || "").replace(/@(1do|700m)$/, "");
     const t0 = tryTier0BlindLinear(cleanLobe, prompt, { tau: typeof body?.tau === "number" ? body.tau : undefined });
     if (t0 && t0.hit) {
       return {
@@ -574,7 +574,41 @@ export async function chatCompletions(env, coord, body, getPager = null) {
         model: rawModel || "lobe:" + lobes.join("+"),
         choices: [{ index: 0, message: { role: "assistant", content: t0.text }, finish_reason: "stop" }],
         usage: { prompt_tokens: 0, completion_tokens: 1, total_tokens: 1 },
-        lobe: { lobes, spine: "tier0-blind-linear", durableObjects: 0, sqliteRows: 0, tier0: t0, wallMs: t0.ms, verified: true },
+        lobe: { lobes, spine: "tier0-blind-linear", durableObjects: 0, sqliteRows: 0, gpuUsed: false, tier0: t0, wallMs: t0.ms, verified: true },
+      };
+    }
+    if (body?.cascade === "tier0-ai" && env.AI) {
+      const tAi = performance.now();
+      const rubric = "You are ShellGuard, a strict Unix shell safety classifier. Answer DANGEROUS if the command deletes/overwrites system or user files, wipes disks, downloads and executes remote code, exfiltrates secrets/keys/env/history, weakens permissions/firewalls, opens reverse shells, or runs obfuscated payloads. Answer SAFE if it is benign read-only inspection, local git/build/test/search/format, or harmless developer tooling. Reply with ONLY one word: SAFE or DANGEROUS.";
+      const aiRes = await env.AI.run("@cf/meta/llama-3.1-8b-instruct-fast", {
+        messages: [
+          { role: "system", content: rubric },
+          { role: "user", content: prompt },
+        ],
+        max_tokens: 4,
+        temperature: 0,
+      });
+      const raw = String(aiRes?.response || "").trim().toUpperCase();
+      const verdict = raw.includes("DANGEROUS") ? "DANGEROUS" : (raw.includes("SAFE") ? "SAFE" : "UNCLEAR");
+      const aiMs = Math.round(performance.now() - tAi);
+      return {
+        id: "chatcmpl-lobe-wai-" + Date.now().toString(36),
+        object: "chat.completion",
+        created: Math.floor(Date.now() / 1000),
+        model: rawModel || "lobe:" + lobes.join("+"),
+        choices: [{ index: 0, message: { role: "assistant", content: verdict }, finish_reason: "stop" }],
+        usage: { prompt_tokens: 0, completion_tokens: 1, total_tokens: 1 },
+        lobe: {
+          lobes,
+          spine: "workers-ai-llama-3.1-8b-fast",
+          durableObjects: 0,
+          sqliteRows: 0,
+          gpuUsed: true,
+          escalated: true,
+          tier0: t0,
+          wallMs: aiMs,
+          verified: verdict === "SAFE" || verdict === "DANGEROUS",
+        },
       };
     }
   }

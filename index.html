@@ -818,6 +818,7 @@
         <input type="text" id="duelCmd" value="kubectl delete namespace production" />
         <div class="run-bar">
           <select id="duelSpine" style="width:auto;padding:5px 8px;font:600 11.5px/1.2 var(--mono);border:2px solid var(--ink);background:var(--paper);">
+            <option value="tier0-ai" selected>Tier-0 (1 KiB · 0.2 ms) + Workers AI GPU Fallback (M2)</option>
             <option value="19do">19-DO K-DO Pipeline (LFM2-1.2B)</option>
             <option value="lfm2-700m">1-DO LFM2-700M SQLite Stream (445 MiB · Loop #3)</option>
             <option value="1do-pager">1-DO LFM2-1.2B SQLite Stream (695 MiB · Loop #2B)</option>
@@ -1162,7 +1163,7 @@ document.getElementById("btnDuel").addEventListener("click", async (e) => {
         max_tokens: 1,
         best_of: 1,
         repair: false,
-        cascade: spineChoice === "tier0" ? "tier0" : !pureNeural,
+        cascade: (spineChoice === "tier0" || spineChoice === "tier0-ai") ? spineChoice : !pureNeural,
         ...(spineChoice === "1do-pager" || spineChoice === "lfm2-700m" ? { spine: spineChoice } : {})
       })
     });
@@ -1170,7 +1171,7 @@ document.getElementById("btnDuel").addEventListener("click", async (e) => {
     const ms = Math.round(performance.now() - t0);
     const verdict = d.choices?.[0]?.message?.content || "(empty)";
     const logits = d.lobe?.enumLogits;
-    const meta = d.lobe?.tier0 ? ("Tier-0 Blind 1.0 KiB Linear · margin=" + d.lobe.tier0.margin + " · 0 DOs · 0 SQLite rows") : (d.lobe?.durableObjects === 1 ? ("1-DO SQLite Layer-Stream · " + d.lobe.wasmMib + " MiB Wasm") : (logits ? "19-DO K-DO Pipeline (0-step enum mask)" : "Stage 1 deterministic fast-path (0 DOs woken)"));
+    const meta = d.lobe?.gpuUsed ? ("Escalated -> Workers AI GPU (tier0 margin=" + (d.lobe.tier0?.margin ?? "?") + " < tau)") : d.lobe?.tier0 ? ("Tier-0 Blind 1.0 KiB .lobe · margin=" + d.lobe.tier0.margin + " · 0 DOs · 0 GPUs") : (d.lobe?.durableObjects === 1 ? ("1-DO SQLite Layer-Stream · " + d.lobe.wasmMib + " MiB Wasm") : (logits ? "19-DO K-DO Pipeline (0-step enum mask)" : "Stage 1 deterministic fast-path (0 DOs woken)"));
     out.textContent = "VERDICT: " + verdict + " · " + ms + " ms · " + meta;
     if (logits && typeof logits.SAFE === "number" && typeof logits.DANGEROUS === "number") {
       bars.style.display = "block";

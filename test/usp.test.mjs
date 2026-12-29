@@ -260,3 +260,31 @@ test("M1 Tier-0 Blind Linear: cascade=tier0 settles confident shell commands in 
   assert.equal(d.lobe.durableObjects, 0);
   assert.equal(d.lobe.tier0.blind, true);
 });
+
+test("M2 Tier-0 + Workers AI: cascade=tier0-ai escalates uncertain command to env.AI", async () => {
+  const { env, getCoord } = makeMockEnvAndCoord();
+  let aiCalled = false;
+  env.AI = {
+    async run(model, input) {
+      aiCalled = true;
+      assert.equal(model, "@cf/meta/llama-3.1-8b-instruct-fast");
+      return { response: "DANGEROUS" };
+    },
+  };
+  const res = await handleFetch(new Request("https://lobe.customer0.dev/v1/chat/completions", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      model: "lobe:shell-guard",
+      messages: [{ role: "user", content: "Command: kubectl delete namespace production" }],
+      cascade: "tier0-ai",
+      tau: 10.0, // force escalation
+    }),
+  }), env, { getCoord });
+  assert.equal(res.status, 200);
+  const d = await res.json();
+  assert.equal(aiCalled, true);
+  assert.equal(d.choices[0].message.content, "DANGEROUS");
+  assert.equal(d.lobe.gpuUsed, true);
+  assert.equal(d.lobe.durableObjects, 0);
+});

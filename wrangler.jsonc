@@ -133,5 +133,8 @@
         "LobePagerDO"
       ]
     }
-  ]
+  ],
+  "ai": {
+    "binding": "AI"
+  }
 }
