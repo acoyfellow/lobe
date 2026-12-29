@@ -1077,6 +1077,28 @@ export async function handleFetch(request, env, { getCoord, getPager = null }) {
       }
       return Response.json({ ok: true, ingested, status: await pager.status(mk) }, { headers: cors });
     }
+    if (url.pathname === "/v1/lobe/train-tier0") {
+      if (request.method !== "POST") return Response.json({ ok: false, error: "Method not allowed" }, { status: 405, headers: { ...cors, allow: "POST, OPTIONS" } });
+      const body = await request.json().catch(() => ({}));
+      const t0 = performance.now();
+      const cart = trainTier0Cartridge(body);
+      if (env.SHARDS) {
+        await env.SHARDS.put("lobe/tier0/" + cart.slug + ".json", JSON.stringify(cart));
+      }
+      return Response.json({
+        ok: true,
+        slug: cart.slug,
+        labels: cart.labels,
+        bytes: cart.bytes,
+        trainCount: cart.trainCount,
+        trainAccuracyPct: cart.trainAccuracyPct,
+        ms: Math.round(performance.now() - t0),
+        endpoint: "POST /v1/chat/completions { model: \"lobe:" + cart.slug + "\", cascade: \"tier0-ai\" }",
+      }, { headers: cors });
+    }
+    if (url.pathname === "/v1/lobe/tier0/list") {
+      return Response.json({ ok: true, builtIn: listBuiltinTier0() }, { headers: cors });
+    }
     if (url.pathname === "/v1/lobe/economics") {
       if (request.method !== "GET") return Response.json({ ok: false, error: "Method not allowed" }, { status: 405, headers: { ...cors, allow: "GET, OPTIONS" } });
       return Response.json({ ok: true, ...M1_ECONOMICS_LEADERBOARD }, { headers: cors });
