@@ -388,6 +388,7 @@ export async function mintLobe({
   critic = null,
   verifier = null,
   receipt = null,
+  explicitBiases = null,
   rank = 2,
   alpha = 0.08,
   tokenizer = null,
