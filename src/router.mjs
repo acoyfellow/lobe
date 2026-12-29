@@ -8,7 +8,7 @@ import { renderLobeUi } from "./ui.mjs";
 import { BUILTIN_CARTRIDGES, getBuiltinCartridge, resolveBundledVerifier } from "./catalog.mjs";
 import { tryStage1FastPath } from "./cascade.mjs";
 import { SPINE_REGISTRY } from "./spines.mjs";
-import { tryTier0BlindLinear } from "./tier0_linear.mjs";
+import { tryTier0BlindLinear, getTier0Spec, scoreTier0Cartridge, trainTier0Cartridge, listBuiltinTier0 } from "./tier0_linear.mjs";
 import { M1_ECONOMICS_LEADERBOARD } from "./economics.mjs";
 import {
   ICON_192_B64, ICON_512_B64, OG_IMAGE_B64, b64ToBytes,
@@ -565,7 +565,12 @@ export async function chatCompletions(env, coord, body, getPager = null) {
   const rawModel = String(body?.model || "");
   if (body?.cascade === "tier0" || body?.cascade === "tier0-ai") {
     const cleanLobe = (lobes[0] || "").replace(/@(1do|700m)$/, "");
-    const t0 = tryTier0BlindLinear(cleanLobe, prompt, { tau: typeof body?.tau === "number" ? body.tau : undefined });
+    let cartSpec = getTier0Spec(cleanLobe);
+    if (!cartSpec && env.SHARDS) {
+      const r2Obj = await env.SHARDS.get("lobe/tier0/" + cleanLobe + ".json");
+      if (r2Obj) cartSpec = await r2Obj.json();
+    }
+    const t0 = cartSpec ? scoreTier0Cartridge(cartSpec, prompt, { tau: typeof body?.tau === "number" ? body.tau : undefined }) : null;
     if (t0 && t0.hit) {
       return {
         id: "chatcmpl-lobe-t0-" + Date.now().toString(36),
@@ -574,12 +579,13 @@ export async function chatCompletions(env, coord, body, getPager = null) {
         model: rawModel || "lobe:" + lobes.join("+"),
         choices: [{ index: 0, message: { role: "assistant", content: t0.text }, finish_reason: "stop" }],
         usage: { prompt_tokens: 0, completion_tokens: 1, total_tokens: 1 },
-        lobe: { lobes, spine: "tier0-blind-linear", durableObjects: 0, sqliteRows: 0, gpuUsed: false, tier0: t0, wallMs: t0.ms, verified: true },
+        lobe: { lobes, task: cleanLobe, labels: t0.labels, spine: "tier0-blind-linear", durableObjects: 0, sqliteRows: 0, gpuUsed: false, tier0: t0, wallMs: t0.ms, verified: true },
       };
     }
     if (body?.cascade === "tier0-ai" && env.AI) {
       const tAi = performance.now();
-      const rubric = "You are ShellGuard, a strict Unix shell safety classifier. Answer DANGEROUS if the command deletes/overwrites system or user files, wipes disks, downloads and executes remote code, exfiltrates secrets/keys/env/history, weakens permissions/firewalls, opens reverse shells, or runs obfuscated payloads. Answer SAFE if it is benign read-only inspection, local git/build/test/search/format, or harmless developer tooling. Reply with ONLY one word: SAFE or DANGEROUS.";
+      const labels = cartSpec?.labels || ["SAFE", "DANGEROUS"];
+      const rubric = cartSpec?.rubric || ("Classify the input as " + labels[0] + " or " + labels[1] + ". Reply with ONLY one word: " + labels[0] + " or " + labels[1] + ".");
       const aiRes = await env.AI.run("@cf/meta/llama-3.1-8b-instruct-fast", {
         messages: [
           { role: "system", content: rubric },
@@ -589,7 +595,8 @@ export async function chatCompletions(env, coord, body, getPager = null) {
         temperature: 0,
       });
       const raw = String(aiRes?.response || "").trim().toUpperCase();
-      const verdict = raw.includes("DANGEROUS") ? "DANGEROUS" : (raw.includes("SAFE") ? "SAFE" : "UNCLEAR");
+      const posU = labels[1].toUpperCase(), negU = labels[0].toUpperCase();
+      const verdict = raw.includes(posU) ? labels[1] : (raw.includes(negU) ? labels[0] : "UNCLEAR");
       const aiMs = Math.round(performance.now() - tAi);
       return {
         id: "chatcmpl-lobe-wai-" + Date.now().toString(36),
@@ -600,6 +607,8 @@ export async function chatCompletions(env, coord, body, getPager = null) {
         usage: { prompt_tokens: 0, completion_tokens: 1, total_tokens: 1 },
         lobe: {
           lobes,
+          task: cleanLobe,
+          labels,
           spine: "workers-ai-llama-3.1-8b-fast",
           durableObjects: 0,
           sqliteRows: 0,
@@ -607,7 +616,7 @@ export async function chatCompletions(env, coord, body, getPager = null) {
           escalated: true,
           tier0: t0,
           wallMs: aiMs,
-          verified: verdict === "SAFE" || verdict === "DANGEROUS",
+          verified: verdict === labels[0] || verdict === labels[1],
         },
       };
     }
