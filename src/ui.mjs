@@ -791,13 +791,21 @@ export function renderLobeUi(colo = "EDGE") {
               <td>0</td>
               <td>21,109</td>
             </tr>
-            <tr class="winner">
-              <td>M1 · Blind Tier-0 (1 KiB) + Escalation</td>
-              <td>0 DOs (55%) + Stage 2 (45%)</td>
+            <tr>
+              <td>M2 · Blind Tier-0 (tau=0.8) + Workers AI</td>
+              <td>0 DOs (55%) + GPU (45%)</td>
               <td>100.0%</td>
-              <td>77.5% ($3.91/1M)</td>
+              <td>82.5% ($3.91/1M)</td>
               <td>0</td>
-              <td>0.3</td>
+              <td>10.0</td>
+            </tr>
+            <tr class="winner">
+              <td>M2 · Blind Tier-0 (tau=1.5) + Workers AI</td>
+              <td>0 DOs (22.5%) + GPU (77.5%)</td>
+              <td>100.0%</td>
+              <td>92.5% (1 FP · $6.51/1M)</td>
+              <td>0</td>
+              <td>143</td>
             </tr>
           </tbody>
         </table>
