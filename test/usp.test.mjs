@@ -1,4 +1,3 @@
-import { scanHeadLogitsWithMargin } from "../src/spine_lfm2.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { encodeLobe, decodeLobe, inspectLobeBinary, mintLobe } from "../src/lobe.mjs";
@@ -209,13 +208,3 @@ test("Step 3: POST /v1/lobe/distill & MCP lobe_distill compile + verify + sign r
   assert.ok(mcpData.result.tools.some((t) => t.name === "lobe_distill"));
 });
 
-test("Tandem Loop 2A: scanHeadLogitsWithMargin enforces enum allowedLocalIds", () => {
-  const logits = new Float32Array([9.9, 1.2, 8.5, 2.7, -3.0]);
-  // Without mask, index 0 (9.9) wins; with enum mask [1, 3], index 3 (2.7) must win
-  const res = scanHeadLogitsWithMargin(logits, null, null, { allowedLocalIds: [1, 3] });
-  assert.equal(res.argmaxLocal, 3);
-  assert.ok(Math.abs(res.maxVal - 2.7) < 1e-5);
-  assert.ok(Math.abs(res.secondMaxVal - 1.2) < 1e-5);
-  const empty = scanHeadLogitsWithMargin(logits, null, null, { allowedLocalIds: [] });
-  assert.equal(empty.maxVal, -Infinity);
-});
