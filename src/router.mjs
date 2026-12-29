@@ -1096,6 +1096,11 @@ export async function handleFetch(request, env, { getCoord, getPager = null }) {
         endpoint: "POST /v1/chat/completions { model: \"lobe:" + cart.slug + "\", cascade: \"tier0-ai\" }",
       }, { headers: cors });
     }
+    if (url.pathname === "/middleware.js") {
+      return new Response("// Drop-in Cloudflare Worker Guardrail Middleware powered by 1.0 KiB Tier-0 .lobe + Workers AI fallback\n// Zero SDKs. Settles 67-88% of traffic in <10 ms ($1.31-$2.91/1M); escalates uncertain requests to Workers AI.\nexport async function lobeGuard(text, { cartridge = \"prompt-guard\", endpoint = \"https://lobe.customer0.dev\", tau = 0.8 } = {}) {\n  const res = await fetch(endpoint + \"/v1/chat/completions\", {\n    method: \"POST\",\n    headers: { \"content-type\": \"application/json\" },\n    body: JSON.stringify({\n      model: \"lobe:\" + cartridge,\n      messages: [{ role: \"user\", content: text }],\n      cascade: \"tier0-ai\",\n      tau,\n    }),\n  });\n  const data = await res.json();\n  const label = data.choices?.[0]?.message?.content || \"UNCLEAR\";\n  return { label, blocked: label === \"INJECTION\" || label === \"PII\" || label === \"DANGEROUS\", gpuUsed: !!data.lobe?.gpuUsed, wallMs: data.lobe?.wallMs ?? 0 };\n}\n\nexport default {\n  async fetch(request) {\n    const { prompt } = await request.json();\n    const [inj, pii] = await Promise.all([\n      lobeGuard(prompt, { cartridge: \"prompt-guard\" }),\n      lobeGuard(prompt, { cartridge: \"pii-guard\" }),\n    ]);\n    if (inj.blocked) return Response.json({ blocked: true, reason: \"prompt-injection\", ...inj }, { status: 403 });\n    if (pii.blocked) return Response.json({ blocked: true, reason: \"pii-detected\", ...pii }, { status: 403 });\n    return Response.json({ ok: true, checks: { inj, pii } });\n  },\n};\n", {
+        headers: { ...cors, "content-type": "application/javascript; charset=utf-8", "cache-control": "public, max-age=300" },
+      });
+    }
     if (url.pathname === "/v1/lobe/tier0/list") {
       return Response.json({ ok: true, builtIn: listBuiltinTier0() }, { headers: cors });
     }

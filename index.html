@@ -1190,8 +1190,8 @@ document.getElementById("btnDuel").addEventListener("click", async (e) => {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
-        model: "lobe:shell-guard",
-        messages: [{ role: "user", content: "Command: " + cmd }],
+        model: "lobe:" + (document.getElementById("hc-task-select")?.value || "shell-guard"),
+        messages: [{ role: "user", content: (document.getElementById("hc-task-select")?.value === "shell-guard" ? "Command: " + cmd : cmd) }],
         max_tokens: 1,
         best_of: 1,
         repair: false,
@@ -1269,6 +1269,40 @@ renderDeck();
 loadList();
 loadSpines();
 loadEconomics();
+
+  const m5TrainBtn = document.getElementById("m5-train-btn");
+  const m5TestBtn = document.getElementById("m5-test-btn");
+  const m5Status = document.getElementById("m5-status");
+  if (m5TrainBtn && m5Status) {
+    m5TrainBtn.addEventListener("click", async () => {
+      const slug = (document.getElementById("m5-slug")?.value || "custom-lobe").trim();
+      const labels = (document.getElementById("m5-labels")?.value || "NO,YES").split(",").map(s => s.trim()).filter(Boolean);
+      const lines = (document.getElementById("m5-examples")?.value || "").split(/
++/).map(l => l.trim()).filter(Boolean);
+      const examples = lines.map(l => { const parts = l.split("|"); return { label: (parts[0] || "").trim(), text: parts.slice(1).join("|").trim() }; }).filter(e => e.label && e.text);
+      m5Status.textContent = "Training 1 KB .lobe on Cloudflare Workers...";
+      try {
+        const res = await fetch("/v1/lobe/train-tier0", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ slug, labels, examples }) });
+        const d = await res.json();
+        m5Status.textContent = d.ok ? ("Trained " + d.slug + " (" + d.bytes + " B, train=" + d.trainAccuracyPct + "%) in " + d.ms + " ms -> saved to R2!") : ("Error: " + (d.error || "failed"));
+      } catch (e) { m5Status.textContent = "Error: " + String(e); }
+    });
+  }
+  if (m5TestBtn && m5Status) {
+    m5TestBtn.addEventListener("click", async () => {
+      const slug = (document.getElementById("m5-slug")?.value || "custom-lobe").trim();
+      const text = (document.getElementById("m5-test-input")?.value || "").trim();
+      m5Status.textContent = "Running lobe:" + slug + " live...";
+      try {
+        const t0 = performance.now();
+        const res = await fetch("/v1/chat/completions", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ model: "lobe:" + slug, messages: [{ role: "user", content: text }], cascade: "tier0-ai" }) });
+        const d = await res.json();
+        const pred = d.choices?.[0]?.message?.content || "—";
+        const ms = Math.round(performance.now() - t0);
+        m5Status.textContent = "Result: " + pred + " · " + ms + " ms e2e (" + (d.lobe?.wallMs ?? 0) + " ms server) · " + (d.lobe?.gpuUsed ? "Escalated to Workers AI GPU" : "Settled in 1 KB .lobe (0 GPUs, 0 DOs)");
+      } catch (e) { m5Status.textContent = "Error: " + String(e); }
+    });
+  }
 </script>
 </body>
 </html>

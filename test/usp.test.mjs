@@ -342,3 +342,12 @@ test("M3 Live Edge Trainer: POST /v1/lobe/train-tier0 compiles a 1.0 KiB cartrid
   assert.equal(d.bytes, 1032);
   assert.equal(d.trainAccuracyPct, 100);
 });
+
+test("M5 Middleware: GET /middleware.js serves drop-in Cloudflare Worker guardrail", async () => {
+  const { env, getCoord } = makeMockEnvAndCoord();
+  const res = await handleFetch(new Request("https://lobe.customer0.dev/middleware.js"), env, { getCoord });
+  assert.equal(res.status, 200);
+  const txt = await res.text();
+  assert.match(txt, /export async function lobeGuard/);
+  assert.match(txt, /cascade: "tier0-ai"/);
+});
