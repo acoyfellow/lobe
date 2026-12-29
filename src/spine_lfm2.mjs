@@ -180,6 +180,7 @@ class LfmTrunkBase extends DurableObject {
     const typ = (nm) => T[nm].type;
 
     e.rmsnorm(this.x, ptr("attn_norm.weight"), this.xn, H, EPS);
+    if (pos === 0 && this.meta.kind === "shortconv") this.f32(this.convState, 2 * H).fill(0);
     if (this.meta.kind === "shortconv") {
       e.matmul_dispatch(typ("shortconv.in_proj.weight"), ptr("shortconv.in_proj.weight"), this.xn, this.bcx, 3 * H, H);
       e.shortconv_step(this.bcx, ptr("shortconv.conv.weight"), this.convState, this.convGated, H);
@@ -740,17 +741,36 @@ export class LfmCoordDO extends DurableObject {
           const v1 = new Float32Array(e1.x);
           for (let j = 0; j < h1Idx.length; j++) batchArr.set(v1.subarray(j * H, (j + 1) * H), h1Idx[j] * H);
         }
-        let batchBuf = batchArr.buffer;
-        const startPos = pos;
-        for (let i = 0; i < 16; i++) {
-          const r = await S.trunks[i].forwardBatch(batchBuf, startPos, promptIds.length);
-          batchBuf = r.x;
-          if (r.wasmMib > maxWasmMib) maxWasmMib = r.wasmMib;
+        // Wavefront pipelined prefill: run chunks of C=4 tokens across all 16 DOs in parallel!
+        const CHUNK = 4;
+        const chunks = [];
+        for (let off = 0; off < promptIds.length; off += CHUNK) {
+          const len = Math.min(CHUNK, promptIds.length - off);
+          const slice = new Float32Array(len * H);
+          slice.set(batchArr.subarray(off * H, (off + len) * H));
+          chunks.push({ startPos: pos + off, len, buf: slice.buffer });
+        }
+        const W = chunks.length;
+        for (let wave = 0; wave < 16 + W - 1; wave++) {
+          const tasks = [];
+          for (let c = 0; c < W; c++) {
+            const stage = wave - c;
+            if (stage < 0 || stage >= 16) continue;
+            const ch = chunks[c];
+            tasks.push(
+              S.trunks[stage].forwardBatch(ch.buf, ch.startPos, ch.len).then((r) => {
+                ch.buf = r.x;
+                if (r.wasmMib > maxWasmMib) maxWasmMib = r.wasmMib;
+              })
+            );
+          }
+          await Promise.all(tasks);
         }
         pos += promptIds.length;
-        const allOut = new Float32Array(batchBuf);
+        const lastCh = chunks[W - 1];
+        const lastOut = new Float32Array(lastCh.buf);
         const xArr = new Float32Array(H);
-        xArr.set(allOut.subarray((promptIds.length - 1) * H, promptIds.length * H));
+        xArr.set(lastOut.subarray((lastCh.len - 1) * H, lastCh.len * H));
         if (this.activeLobe) applyComposedDeltas(xArr, this.activeLobe);
         const sampleOpts = temperature > 0
           ? { temperature, seed: (baseSeed + Math.imul(1, 2654435761)) >>> 0 }
