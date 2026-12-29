@@ -78,7 +78,9 @@ export function scanHeadLogitsWithMargin(lview, biasIds, biasVals, sampleOpts = 
       const d = lview[i] - maxVal;
       if (d > -20) { const e = Math.exp(d); sumExp += e; sumExpD += e * d; }
     }
-    return { maxVal, secondMaxVal, argmaxLocal, sampledVal: maxVal, sampledLocal: argmaxLocal, sumExp, sumExpD };
+    const allowedScores = {};
+    for (let k = 0; k < allowed.length; k++) { const i = allowed[k]; if (i >= 0 && i < lview.length) allowedScores[i] = +lview[i].toFixed(4); }
+    return { maxVal, secondMaxVal, argmaxLocal, sampledVal: maxVal, sampledLocal: argmaxLocal, sumExp, sumExpD, allowedScores };
   }
   for (let i = 0; i < lview.length; i++) {
     const v = lview[i];
@@ -393,6 +395,7 @@ class LfmHeadBase extends DurableObject {
       sampledId: this.meta.row_start + scan.sampledLocal,
       sumExp: scan.sumExp,
       sumExpD: scan.sumExpD,
+      allowedScores: scan.allowedScores || null,
       computeMs,
       totalMs: performance.now() - t0,
       wasmMib: this.wasmMib,
@@ -855,6 +858,13 @@ export class LfmCoordDO extends DurableObject {
             decodeMs: 0,
             totalMs,
             enumConstrained: true,
+            enumLogits: Object.fromEntries(opts.enumValues.map((val) => {
+              const ids = tok.encode(String(val), false);
+              if (!ids.length) return [String(val), null];
+              const tid = ids[0];
+              const sc = tid < h0End ? p0.allowedScores?.[tid] : p1.allowedScores?.[tid - h0End];
+              return [String(val), sc ?? null];
+            })),
             abortedEarly: false,
             abortReason: null,
             abortStep: -1,

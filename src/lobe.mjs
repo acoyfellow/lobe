@@ -59,6 +59,7 @@ export function encodeLobe({
   criticWasmB64 = null,
   verifier = null,
   receipt = null,
+  explicitBiases = null,
   createdAt = new Date().toISOString(),
 }) {
   const r = rank | 0;
@@ -441,6 +442,14 @@ export async function mintLobe({
     }
     if (lower.includes("regex")) {
       pushBias("/", 0.45); pushBias("^", 0.45); pushBias("$", 0.45); pushBias("```", -2.5);
+    }
+    if (explicitBiases && typeof explicitBiases === "object") {
+      for (const [tokStr, val] of Object.entries(explicitBiases)) {
+        const toks = tokenizer.encode(String(tokStr), false);
+        if (toks.length && Number.isFinite(Number(val))) {
+          biasMap.set(toks[0], Number(val));
+        }
+      }
     }
     if (Array.isArray(examples)) {
       for (const ex of examples.slice(0, 8)) {

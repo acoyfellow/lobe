@@ -608,6 +608,7 @@ export async function chatCompletions(env, coord, body) {
       escalated: runRes.escalated,
       costUsd: runRes.costUsd,
       bloodGuard: runRes.bloodGuard,
+      enumLogits: runRes.primary?.enumLogits || null,
     },
   };
 }
