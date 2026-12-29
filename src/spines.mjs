@@ -4,6 +4,17 @@
 
 export const SPINE_REGISTRY = [
   {
+    id: "lfm2-700m-1do-pager",
+    hfRepo: "LiquidAI/LFM2-700M-GGUF",
+    paramsM: 700,
+    arch: "hybrid_shortconv_gqa",
+    strategy: "sqlite_layer_stream",
+    durableObjects: 1,
+    scratchpadMib: 16,
+    status: "live",
+    notes: "Loop #3: 1-DO ctx.storage.sql 444.6 MiB Q4_K_M/Q6_K (36% smaller than 1.2B, reuses lfm2.wasm 1:1).",
+  },
+  {
     id: "lfm2-1.2b-1do-pager",
     hfRepo: "LiquidAI/LFM2-1.2B",
     paramsM: 1170,

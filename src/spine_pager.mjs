@@ -1,31 +1,49 @@
-// 1-DO SQLite Layer-Streaming Spine (LobePagerDO) for lobe.
-// Streams quantized LFM2-1.2B weights from ctx.storage.sql (64 KiB fail-closed FNV-1a chunks)
-// through a single fixed 16 MiB flat Wasm scratchpad (zero-import lfm2.wasm).
-// 19x fewer Durable Objects than the K-DO pipeline, with bit-for-bit logit parity.
+// Multi-model 1-DO SQLite Layer-Streaming Spine (LobePagerDO) for lobe.
+// Supports both LFM2-1.2B (694.8 MiB) and LFM2-700M (444.6 MiB) using the same 0-import lfm2.wasm kernel
+// and fail-closed ctx.storage.sql 64 KiB FNV-1a chunk streaming into a fixed 16 MiB Wasm scratchpad.
 
 import { DurableObject } from "cloudflare:workers";
 import lfm2Wasm from "./lfm2.wasm";
-import manifest from "./lfm2_manifest.json";
+import manifest12b from "./lfm2_manifest.json";
+import manifest700m from "./lfm2_700m_manifest.json";
 import { BpeTokenizer } from "./tokenizers.mjs";
+import { decodeLobe, composeLobes, applyComposedDeltas } from "./lobe.mjs";
+import { SqliteLayerStore, CHUNK_BYTES } from "./lobe-pager.mjs";
+
+const MODELS = {
+  "lfm2-1.2b": {
+    id: "lfm2-1.2b-1do-pager",
+    r2Prefix: "swarm/lfm2",
+    tokKey: "swarm/lfm2/tokenizer.json",
+    manifest: manifest12b,
+    dims: { H: 2048, FF: 8192, N_HEADS: 32, N_KV: 8, HDIM: 64 },
+  },
+  "lfm2-700m": {
+    id: "lfm2-700m-1do-pager",
+    r2Prefix: "swarm/lfm2-700m",
+    tokKey: "swarm/lfm2/tokenizer.json",
+    manifest: manifest700m,
+    dims: manifest700m.dims,
+  },
+};
+
+const EPS = 1e-5, FREQ_BASE = 1e6, F32 = 0;
+const SCRATCH_BYTES = 16 * 1024 * 1024;
+const MAX_PROMPT = 160;
+const CTX_LEN = 256;
+
 function formatLfm2WithSystem(sys, user) {
   const s = (sys || "").trim();
   if (!s) return `<|im_start|>user\n${user}<|im_end|>\n<|im_start|>assistant\n`;
   return `<|im_start|>system\n${s}<|im_end|>\n<|im_start|>user\n${user}<|im_end|>\n<|im_start|>assistant\n`;
 }
-import { decodeLobe, composeLobes, applyComposedDeltas } from "./lobe.mjs";
-import { SqliteLayerStore, CHUNK_BYTES } from "./lobe-pager.mjs";
 
-const R2_PREFIX = "swarm/lfm2";
-const H = 2048, FF = 8192, N_HEADS = 32, N_KV = 8, HDIM = 64, EPS = 1e-5, FREQ_BASE = 1e6;
-const KV = N_KV * HDIM, SCALE = 1 / Math.sqrt(HDIM), F32 = 0;
-const SCRATCH_BYTES = 16 * 1024 * 1024;
-const MAX_PROMPT = 160;
-const CTX_LEN = 256;
-
-const SHARDS = [
-  ...Object.keys(manifest.trunks).map((k, idx) => ({ idx, name: k, meta: manifest.trunks[k], kind: "trunk" })),
-  ...Object.keys(manifest.heads).map((k, i) => ({ idx: Object.keys(manifest.trunks).length + i, name: k, meta: manifest.heads[k], kind: "head" })),
-];
+function getShards(manifest) {
+  return [
+    ...Object.keys(manifest.trunks).map((k, idx) => ({ idx, name: k, meta: manifest.trunks[k], kind: "trunk" })),
+    ...Object.keys(manifest.heads).map((k, i) => ({ idx: Object.keys(manifest.trunks).length + i, name: k, meta: manifest.heads[k], kind: "head" })),
+  ];
+}
 
 class WasmArena {
   constructor(wasm) {
@@ -46,11 +64,14 @@ class WasmArena {
 }
 
 class PagedLfm2Spine {
-  constructor(wasm, store) {
+  constructor(wasm, store, modelSpec) {
     const a = this.a = new WasmArena(wasm);
+    const { H, FF, N_HEADS, N_KV, HDIM } = modelSpec.dims;
+    const KV = N_KV * HDIM;
+    this.d = { H, FF, N_HEADS, N_KV, HDIM, KV, SCALE: 1 / Math.sqrt(HDIM) };
     this.store = store;
-    this.trunks = Object.values(manifest.trunks);
-    this.heads = Object.values(manifest.heads);
+    this.trunks = Object.values(modelSpec.manifest.trunks);
+    this.heads = Object.values(modelSpec.manifest.heads);
     this.scratchBytes = SCRATCH_BYTES;
     this.scratch = a.alloc(SCRATCH_BYTES);
     this.small = a.alloc(64 * 1024);
@@ -75,7 +96,7 @@ class PagedLfm2Spine {
 
   reset() {
     for (const s of this.state) {
-      if (s.conv) this.a.f32(s.conv, 2 * H).fill(0);
+      if (s.conv) this.a.f32(s.conv, 2 * this.d.H).fill(0);
     }
     this.bytesRead = 0;
     this.sqliteMs = 0;
@@ -122,11 +143,12 @@ class PagedLfm2Spine {
     const h = this.headFor(id);
     const m = this.heads[h];
     this.page(this.trunks.length + h, (id - m.row_start) * m.row_bytes, m.row_bytes, this.small);
-    this.a.e.dequant_row_q6_k(this.small, 0, H, dest);
+    this.a.e.dequant_row_q6_k(this.small, 0, this.d.H, dest);
   }
 
   forward(ids) {
-    const { a, X, N, gate, up, act } = this;
+    const { a, X, N, gate, up, act, d } = this;
+    const { H, FF, N_HEADS, N_KV, HDIM, KV, SCALE } = d;
     const { e } = a;
     const P = ids.length;
     if (P > MAX_PROMPT) throw new Error(`Prompt ${P} exceeds 1-DO pager maxPrompt (${MAX_PROMPT})`);
@@ -186,16 +208,15 @@ class PagedLfm2Spine {
     return a.f32(x(P - 1), H).slice();
   }
 
-  // Enum-only projection: reads ONLY the exact K candidate token rows (e.g. 2 rows = 3.3 KiB instead of 108 MiB!)
   projectTokens(hidden, tokenIds) {
-    const { a } = this;
-    a.f32(this.out, H).set(hidden);
+    const { a, d } = this;
+    a.f32(this.out, d.H).set(hidden);
     const out = {};
     for (const tid of tokenIds) {
       const h = this.headFor(tid);
       const m = this.heads[h];
       this.page(this.trunks.length + h, (tid - m.row_start) * m.row_bytes, m.row_bytes, this.small);
-      a.e.head_logits_summary_q6k(this.small, this.out, 1, H, this.logits, this.summary);
+      a.e.head_logits_summary_q6k(this.small, this.out, 1, d.H, this.logits, this.summary);
       out[tid] = a.f32(this.logits, 1)[0];
     }
     return out;
@@ -207,53 +228,67 @@ export class LobePagerDO extends DurableObject {
     super(ctx, env);
     this.store = new SqliteLayerStore((q, ...p) => ctx.storage.sql.exec(q, ...p), { chunkBytes: CHUNK_BYTES });
     this.spine = null;
+    this.spineModelKey = null;
     this.tok = null;
     this.lobeCache = new Map();
   }
 
-  async ensureTok() {
+  spec(modelKey = "lfm2-1.2b") {
+    return MODELS[modelKey] || MODELS["lfm2-1.2b"];
+  }
+
+  async ensureTok(modelSpec) {
     if (this.tok) return this.tok;
-    const obj = await this.env.SHARDS.get(`${R2_PREFIX}/tokenizer.json`);
-    if (!obj) throw new Error(`R2 missing ${R2_PREFIX}/tokenizer.json`);
+    const obj = await this.env.SHARDS.get(modelSpec.tokKey);
+    if (!obj) throw new Error(`R2 missing ${modelSpec.tokKey}`);
     this.tok = new BpeTokenizer(await obj.json());
     return this.tok;
   }
 
-  ensureSpine() {
-    if (!this.spine) this.spine = new PagedLfm2Spine(lfm2Wasm, this.store);
+  ensureSpine(modelKey = "lfm2-1.2b") {
+    const modelSpec = this.spec(modelKey);
+    if (!this.spine || this.spineModelKey !== modelSpec.id) {
+      this.spine = new PagedLfm2Spine(lfm2Wasm, this.store, modelSpec);
+      this.spineModelKey = modelSpec.id;
+    }
     return this.spine;
   }
 
-  status() {
+  status(modelKey = "lfm2-1.2b") {
+    const modelSpec = this.spec(modelKey);
+    const shards = getShards(modelSpec.manifest);
     const layers = this.store.listLayers();
     const have = new Set(layers.map((l) => l.layer));
-    const missing = SHARDS.filter((s) => !have.has(s.idx)).map((s) => ({ idx: s.idx, name: s.name, bytes: s.meta.total_bytes }));
+    const missing = shards.filter((s) => !have.has(s.idx)).map((s) => ({ idx: s.idx, name: s.name, bytes: s.meta.total_bytes }));
     const totalBytes = layers.reduce((acc, l) => acc + l.totalBytes, 0);
     return {
       ok: true,
-      spine: "lfm2-1.2b-1do-pager",
+      spine: modelSpec.id,
+      modelKey,
       durableObjects: 1,
       strategy: "sqlite_layer_stream",
       scratchpadMib: +(SCRATCH_BYTES / 1048576).toFixed(2),
       wasmMib: this.spine ? +(this.spine.a.bytes / 1048576).toFixed(2) : null,
       layersIngested: layers.length,
-      layersTotal: SHARDS.length,
+      layersTotal: shards.length,
       totalSqliteMib: +(totalBytes / 1048576).toFixed(2),
       ready: missing.length === 0,
       missing,
     };
   }
 
-  async ingestLayer(layerIdx, { force = false } = {}) {
-    const spec = SHARDS[layerIdx];
+  async ingestLayer(layerIdx, { force = false, modelKey = "lfm2-1.2b" } = {}) {
+    const modelSpec = this.spec(modelKey);
+    const shards = getShards(modelSpec.manifest);
+    const spec = shards[layerIdx];
     if (!spec) throw new Error(`Unknown layerIdx ${layerIdx}`);
     const existing = this.store.getLayerMeta(layerIdx);
     if (existing && existing.totalBytes === spec.meta.total_bytes && !force) {
-      return { ok: true, layerIdx, name: spec.name, skipped: true, totalBytes: existing.totalBytes };
+      return { ok: true, modelKey, layerIdx, name: spec.name, skipped: true, totalBytes: existing.totalBytes };
     }
     const t0 = performance.now();
-    const obj = await this.env.SHARDS.get(`${R2_PREFIX}/${spec.name}.bin`);
-    if (!obj) throw new Error(`R2 missing ${R2_PREFIX}/${spec.name}.bin`);
+    const obj = await this.env.SHARDS.get(`${modelSpec.r2Prefix}/${spec.name}.bin`);
+    if (!obj) throw new Error(`R2 missing ${modelSpec.r2Prefix}/${spec.name}.bin`);
     const reader = obj.body.getReader();
     const chunkSize = CHUNK_BYTES;
     let carry = new Uint8Array(0);
@@ -264,9 +299,7 @@ export class LobePagerDO extends DurableObject {
     const flushBatch = () => {
       if (!pending.length) return;
       this.ctx.storage.transactionSync(() => {
-        for (const item of pending) {
-          this.store.putChunk(layerIdx, item.idx, item.buf);
-        }
+        for (const item of pending) this.store.putChunk(layerIdx, item.idx, item.buf);
       });
       pending.length = 0;
     };
@@ -293,9 +326,10 @@ export class LobePagerDO extends DurableObject {
       totalWritten += carry.length;
     }
     flushBatch();
-    this.store.finalizeLayer(layerIdx, totalWritten, chunkIndex);
+    this.store.finalizeLayer(layerIdx, totalWritten);
     return {
       ok: true,
+      modelKey,
       layerIdx,
       name: spec.name,
       skipped: false,
@@ -305,11 +339,11 @@ export class LobePagerDO extends DurableObject {
     };
   }
 
-  async loadLobeStack(lobeIds = []) {
+  async loadLobeStack(lobeIds = [], forceReload = false) {
     const decodedList = [];
     for (const id of lobeIds) {
       if (!id || id === "base") continue;
-      let decoded = this.lobeCache.get(id);
+      let decoded = forceReload ? null : this.lobeCache.get(id);
       if (!decoded) {
         const obj = await this.env.SHARDS.get(`lobe/cartridges/${id}.lobe`);
         if (obj) {
@@ -329,21 +363,23 @@ export class LobePagerDO extends DurableObject {
     return { composed, biasMap, systemPrompt: composed?.systemPrompt || "" };
   }
 
-  async classifyEnum({ userPrompt, systemPrompt = "", lobeIds = [], enumValues = ["SAFE", "DANGEROUS"] }) {
-    const st = this.status();
+  async classifyEnum({ userPrompt, systemPrompt = "", lobeIds = [], enumValues = ["SAFE", "DANGEROUS"], modelKey = "lfm2-1.2b", forceReload = false, extraBias = null }) {
+    const modelSpec = this.spec(modelKey);
+    const st = this.status(modelKey);
     if (!st.ready) {
-      return { ok: false, error: `LobePagerDO not ready: ${st.layersIngested}/${st.layersTotal} layers ingested. Call POST /v1/pager/warm first.` };
+      return { ok: false, error: `${modelSpec.id} not ready: ${st.layersIngested}/${st.layersTotal} layers ingested. Call POST /v1/pager/warm first.` };
     }
     const t0 = performance.now();
-    const tok = await this.ensureTok();
-    const spine = this.ensureSpine();
-    const { composed, biasMap, systemPrompt: lobeSys } = await this.loadLobeStack(lobeIds);
+    const tok = await this.ensureTok(modelSpec);
+    const spine = this.ensureSpine(modelKey);
+    const { composed, biasMap, systemPrompt: lobeSys } = await this.loadLobeStack(lobeIds, forceReload);
     const sys = systemPrompt || lobeSys || "";
     const formatted = formatLfm2WithSystem(sys, userPrompt);
     const promptIds = tok.encode(formatted);
 
     const hidden = spine.forward(promptIds);
-    if (composed) applyComposedDeltas(hidden, composed);
+    // Only apply LFM2-1.2B rank-2 hidden deltas when hidden dimension matches
+    if (composed && composed.dim === modelSpec.dims.H) applyComposedDeltas(hidden, composed);
 
     const tidByVal = new Map();
     const tids = [];
@@ -359,18 +395,19 @@ export class LobePagerDO extends DurableObject {
     let bestScore = -Infinity;
     for (const val of enumValues) {
       const tid = tidByVal.get(String(val));
-      const score = (rawScores[tid] ?? -Infinity) + (biasMap.get(tid) || 0);
+      const override = extraBias && typeof extraBias[val] === "number" ? extraBias[val] : null;
+      const biasVal = override !== null ? override : (biasMap.get(tid) || 0);
+      const score = (rawScores[tid] ?? -Infinity) + biasVal;
       enumLogits[String(val)] = +score.toFixed(4);
       if (score > bestScore) { bestScore = score; bestVal = String(val); }
     }
 
     const totalMs = Math.round(performance.now() - t0);
     const mbRead = spine.bytesRead / 1048576;
-    const sqliteMbPerSec = spine.sqliteMs > 0 ? +(mbRead / (spine.sqliteMs / 1000)).toFixed(1) : 0;
-
     return {
       ok: true,
-      spine: "lfm2-1.2b-1do-pager",
+      spine: modelSpec.id,
+      modelKey,
       durableObjects: 1,
       text: bestVal,
       tokens: 1,
@@ -379,8 +416,6 @@ export class LobePagerDO extends DurableObject {
       enumLogits,
       bytesRead: spine.bytesRead,
       mbRead: +mbRead.toFixed(2),
-      sqliteMs: Math.round(spine.sqliteMs),
-      sqliteMbPerSec,
       scratchpadMib: +(SCRATCH_BYTES / 1048576).toFixed(2),
       wasmMib: +(spine.a.bytes / 1048576).toFixed(2),
       totalMs,

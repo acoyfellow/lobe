@@ -804,7 +804,8 @@ export function renderLobeUi(colo = "EDGE") {
         <div class="run-bar">
           <select id="duelSpine" style="width:auto;padding:5px 8px;font:600 11.5px/1.2 var(--mono);border:2px solid var(--ink);background:var(--paper);">
             <option value="19do">19-DO K-DO Pipeline (LFM2-1.2B)</option>
-            <option value="1do-pager">1-DO SQLite Layer-Stream (LobePagerDO · 16 MiB pad)</option>
+            <option value="lfm2-700m">1-DO LFM2-700M SQLite Stream (445 MiB · Loop #3)</option>
+            <option value="1do-pager">1-DO LFM2-1.2B SQLite Stream (695 MiB · Loop #2B)</option>
             <option value="tier0">Tier-0 Blind 1.0 KiB .lobe (0 DOs · &lt;0.2 ms · $0.32/1M)</option>
           </select>
           <label class="check-pill" for="duelPureNeural">
@@ -1147,7 +1148,7 @@ document.getElementById("btnDuel").addEventListener("click", async (e) => {
         best_of: 1,
         repair: false,
         cascade: spineChoice === "tier0" ? "tier0" : !pureNeural,
-        ...(spineChoice === "1do-pager" ? { spine: "1do-pager" } : {})
+        ...(spineChoice === "1do-pager" || spineChoice === "lfm2-700m" ? { spine: spineChoice } : {})
       })
     });
     const d = await res.json();

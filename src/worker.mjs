@@ -22,8 +22,9 @@ export {
 function getCoord(env) {
   return env.LFM_COORD.get(env.LFM_COORD.idFromName("lfm2-lobe-spine"));
 }
-function getPager(env) {
-  return env.LOBE_PAGER.get(env.LOBE_PAGER.idFromName("lfm2-1do-pager"));
+function getPager(env, modelKey = "lfm2-1.2b") {
+  const name = modelKey === "lfm2-700m" ? "lfm2-700m-1do-pager" : "lfm2-1do-pager";
+  return env.LOBE_PAGER.get(env.LOBE_PAGER.idFromName(name));
 }
 
 export default {

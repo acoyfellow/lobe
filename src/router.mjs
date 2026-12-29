@@ -578,9 +578,11 @@ export async function chatCompletions(env, coord, body, getPager = null) {
       };
     }
   }
-  const use1DoPager = body?.spine === "1do-pager" || body?.spine === "lfm2-1.2b-1do-pager" || rawModel.endsWith("@1do");
+  const is700m = body?.spine === "lfm2-700m" || body?.spine === "lfm2-700m-1do-pager" || rawModel.endsWith("@700m");
+  const use1DoPager = is700m || body?.spine === "1do-pager" || body?.spine === "lfm2-1.2b-1do-pager" || rawModel.endsWith("@1do");
   if (use1DoPager && getPager && env.LOBE_PAGER) {
-    const cleanLobes = lobes.map((l) => l.replace(/@1do$/, ""));
+    const cleanLobes = lobes.map((l) => l.replace(/@(1do|700m)$/, ""));
+    const mk = is700m ? "lfm2-700m" : "lfm2-1.2b";
     const enumValues = verifier?.type === "enum" && Array.isArray(verifier.values) ? verifier.values : ["SAFE", "DANGEROUS"];
     if (body?.cascade !== false) {
       const s1 = tryStage1FastPath(cleanLobes[0], prompt);
@@ -596,11 +598,14 @@ export async function chatCompletions(env, coord, body, getPager = null) {
         };
       }
     }
-    const pRes = await getPager(env).classifyEnum({
+    const pRes = await getPager(env, mk).classifyEnum({
       userPrompt: prompt,
       systemPrompt: systemParts.length ? systemParts.join("\n") : body?.systemPrompt,
       lobeIds: cleanLobes,
       enumValues,
+      modelKey: mk,
+      forceReload: !!body?.forceReload,
+      extraBias: body?.extraBias || null,
     });
     if (!pRes.ok) throw new HttpError(503, pRes.error || "LobePagerDO not ready");
     return {
@@ -1008,24 +1013,26 @@ export async function handleFetch(request, env, { getCoord, getPager = null }) {
     }
     if (url.pathname === "/v1/pager/status") {
       if (!getPager || !env.LOBE_PAGER) return Response.json({ ok: false, error: "LOBE_PAGER binding not configured" }, { status: 501, headers: cors });
-      return Response.json(await getPager(env).status(), { headers: cors });
+      const mk = url.searchParams.get("spine") === "lfm2-700m" ? "lfm2-700m" : "lfm2-1.2b";
+      return Response.json(await getPager(env, mk).status(mk), { headers: cors });
     }
     if (url.pathname === "/v1/pager/warm") {
       if (request.method !== "POST") return Response.json({ ok: false, error: "Method not allowed" }, { status: 405, headers: { ...cors, allow: "POST, OPTIONS" } });
       if (!getPager || !env.LOBE_PAGER) return Response.json({ ok: false, error: "LOBE_PAGER binding not configured" }, { status: 501, headers: cors });
       const body = await request.json().catch(() => ({}));
-      const pager = getPager(env);
+      const mk = body.spine === "lfm2-700m" ? "lfm2-700m" : "lfm2-1.2b";
+      const pager = getPager(env, mk);
       if (Number.isInteger(body.layerIdx)) {
-        return Response.json(await pager.ingestLayer(body.layerIdx, { force: !!body.force }), { headers: cors });
+        return Response.json(await pager.ingestLayer(body.layerIdx, { force: !!body.force, modelKey: mk }), { headers: cors });
       }
-      const st = await pager.status();
+      const st = await pager.status(mk);
       if (st.ready && !body.force) return Response.json({ ok: true, alreadyReady: true, status: st }, { headers: cors });
       const batch = Math.max(1, Math.min(Number(body.maxLayers) || 2, 6));
       const ingested = [];
       for (const m of st.missing.slice(0, batch)) {
-        ingested.push(await pager.ingestLayer(m.idx, { force: !!body.force }));
+        ingested.push(await pager.ingestLayer(m.idx, { force: !!body.force, modelKey: mk }));
       }
-      return Response.json({ ok: true, ingested, status: await pager.status() }, { headers: cors });
+      return Response.json({ ok: true, ingested, status: await pager.status(mk) }, { headers: cors });
     }
     if (url.pathname === "/v1/lobe/economics") {
       if (request.method !== "GET") return Response.json({ ok: false, error: "Method not allowed" }, { status: 405, headers: { ...cors, allow: "GET, OPTIONS" } });
