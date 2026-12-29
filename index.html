@@ -1277,8 +1277,7 @@ loadEconomics();
     m5TrainBtn.addEventListener("click", async () => {
       const slug = (document.getElementById("m5-slug")?.value || "custom-lobe").trim();
       const labels = (document.getElementById("m5-labels")?.value || "NO,YES").split(",").map(s => s.trim()).filter(Boolean);
-      const lines = (document.getElementById("m5-examples")?.value || "").split(/
-+/).map(l => l.trim()).filter(Boolean);
+      const lines = (document.getElementById("m5-examples")?.value || "").split(String.fromCharCode(10)).map(l => l.trim()).filter(Boolean);
       const examples = lines.map(l => { const parts = l.split("|"); return { label: (parts[0] || "").trim(), text: parts.slice(1).join("|").trim() }; }).filter(e => e.label && e.text);
       m5Status.textContent = "Training 1 KB .lobe on Cloudflare Workers...";
       try {
