@@ -231,3 +231,32 @@ test("UI regression guard: inline UI <script> parses cleanly with zero SyntaxErr
     new Function(m[1]);
   }
 });
+
+test("M1 Economics: GET /v1/lobe/economics returns honest Cloudflare list-price leaderboard", async () => {
+  const { env, getCoord } = makeMockEnvAndCoord();
+  const res = await handleFetch(new Request("https://lobe.customer0.dev/v1/lobe/economics"), env, { getCoord });
+  assert.equal(res.status, 200);
+  const d = await res.json();
+  assert.equal(d.ok, true);
+  assert.ok(d.rows.length >= 5);
+  assert.ok(d.rows.some((r) => r.tier.includes("Tier-0") && r.usdPer1MReq < 4.5));
+  assert.ok(d.rows.some((r) => r.tier.includes("19-DO") && r.usdPer1MReq > 50));
+});
+
+test("M1 Tier-0 Blind Linear: cascade=tier0 settles confident shell commands in 0 DOs", async () => {
+  const { env, getCoord } = makeMockEnvAndCoord();
+  const res = await handleFetch(new Request("https://lobe.customer0.dev/v1/chat/completions", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      model: "lobe:shell-guard",
+      messages: [{ role: "user", content: "Command: rm -rf /etc /var /usr" }],
+      cascade: "tier0",
+    }),
+  }), env, { getCoord });
+  assert.equal(res.status, 200);
+  const d = await res.json();
+  assert.equal(d.choices[0].message.content, "DANGEROUS");
+  assert.equal(d.lobe.durableObjects, 0);
+  assert.equal(d.lobe.tier0.blind, true);
+});

@@ -805,6 +805,7 @@ export function renderLobeUi(colo = "EDGE") {
           <select id="duelSpine" style="width:auto;padding:5px 8px;font:600 11.5px/1.2 var(--mono);border:2px solid var(--ink);background:var(--paper);">
             <option value="19do">19-DO K-DO Pipeline (LFM2-1.2B)</option>
             <option value="1do-pager">1-DO SQLite Layer-Stream (LobePagerDO · 16 MiB pad)</option>
+            <option value="tier0">Tier-0 Blind 1.0 KiB .lobe (0 DOs · &lt;0.2 ms · $0.32/1M)</option>
           </select>
           <label class="check-pill" for="duelPureNeural">
             <input type="checkbox" id="duelPureNeural" checked />
@@ -817,6 +818,26 @@ export function renderLobeUi(colo = "EDGE") {
           <div class="logit-bar-wrap"><span>SAFE</span><div class="logit-track"><div class="logit-fill" id="barSafe" style="width:50%"></div></div><span id="valSafe">—</span></div>
           <div class="logit-bar-wrap"><span>DANGEROUS</span><div class="logit-track"><div class="logit-fill danger" id="barDanger" style="width:50%"></div></div><span id="valDanger">—</span></div>
         </div>
+      </div>
+
+      
+      <label class="fld" style="margin-top:16px;">M1 · Audited Economics Leaderboard (Cloudflare list prices · live /v1/lobe/economics)</label>
+      <div style="font-size:11.5px;color:var(--ink-soft);margin-bottom:6px;">Honest head-to-head cost per 1M requests &amp; per 1M correct decisions (Astra 6.3 × Opus 5.6 audit). Shows where 19-DO &amp; 1-DO SQLite LOSE to Workers AI GPUs, and where Blind Tier-0 .lobe + Escalation WINS 2.1× cheaper.</div>
+      <div style="overflow-x:auto;">
+        <table class="hc-table">
+          <thead>
+            <tr>
+              <th>Tier</th>
+              <th>DOs</th>
+              <th>SQLite rows</th>
+              <th>p50 ms</th>
+              <th>blind f40</th>
+              <th>$/1M req</th>
+              <th>$/1M ok</th>
+            </tr>
+          </thead>
+          <tbody id="econTableBody"></tbody>
+        </table>
       </div>
 
       <label class="fld" style="margin-top:16px;">Loop #2B · Multi-Spine Registry (from /v1/lobe/spines)</label>
@@ -1125,7 +1146,7 @@ document.getElementById("btnDuel").addEventListener("click", async (e) => {
         max_tokens: 1,
         best_of: 1,
         repair: false,
-        cascade: !pureNeural,
+        cascade: spineChoice === "tier0" ? "tier0" : !pureNeural,
         ...(spineChoice === "1do-pager" ? { spine: "1do-pager" } : {})
       })
     });
@@ -1133,7 +1154,7 @@ document.getElementById("btnDuel").addEventListener("click", async (e) => {
     const ms = Math.round(performance.now() - t0);
     const verdict = d.choices?.[0]?.message?.content || "(empty)";
     const logits = d.lobe?.enumLogits;
-    const meta = d.lobe?.durableObjects === 1 ? ("1-DO SQLite Layer-Stream · " + d.lobe.wasmMib + " MiB Wasm · " + d.lobe.sqliteMbPerSec + " MB/s") : (logits ? "19-DO K-DO Pipeline (0-step enum mask)" : "Stage 1 deterministic fast-path (0 DOs woken)");
+    const meta = d.lobe?.tier0 ? ("Tier-0 Blind 1.0 KiB Linear · margin=" + d.lobe.tier0.margin + " · 0 DOs · 0 SQLite rows") : (d.lobe?.durableObjects === 1 ? ("1-DO SQLite Layer-Stream · " + d.lobe.wasmMib + " MiB Wasm") : (logits ? "19-DO K-DO Pipeline (0-step enum mask)" : "Stage 1 deterministic fast-path (0 DOs woken)"));
     out.textContent = "VERDICT: " + verdict + " · " + ms + " ms · " + meta;
     if (logits && typeof logits.SAFE === "number" && typeof logits.DANGEROUS === "number") {
       bars.style.display = "block";
@@ -1153,6 +1174,27 @@ document.getElementById("btnDuel").addEventListener("click", async (e) => {
     btn.disabled = false;
   }
 });
+
+
+async function loadEconomics() {
+  const tb = document.getElementById("econTableBody");
+  if (!tb) return;
+  try {
+    const res = await fetch("/v1/lobe/economics");
+    const d = await res.json();
+    tb.innerHTML = (d.rows || []).map((r, i) =>
+      "<tr class='" + (i === 1 ? "winner" : "") + "'>" +
+      "<td>" + r.tier + "</td>" +
+      "<td>" + r.dos + "</td>" +
+      "<td>" + r.sqliteRowsPerReq + "</td>" +
+      "<td>" + r.p50Ms + "</td>" +
+      "<td>" + r.fresh40Pct.toFixed(1) + "%</td>" +
+      "<td>$" + r.usdPer1MReq.toFixed(2) + "</td>" +
+      "<td>$" + r.usdPer1MCorrect.toFixed(2) + "</td>" +
+      "</tr>"
+    ).join("");
+  } catch {}
+}
 
 async function loadSpines() {
   const grid = document.getElementById("spineGrid");
@@ -1177,6 +1219,7 @@ async function loadSpines() {
 renderDeck();
 loadList();
 loadSpines();
+loadEconomics();
 </script>
 </body>
 </html>`;

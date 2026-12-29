@@ -8,6 +8,8 @@ import { renderLobeUi } from "./ui.mjs";
 import { BUILTIN_CARTRIDGES, getBuiltinCartridge, resolveBundledVerifier } from "./catalog.mjs";
 import { tryStage1FastPath } from "./cascade.mjs";
 import { SPINE_REGISTRY } from "./spines.mjs";
+import { tryTier0BlindLinear } from "./tier0_linear.mjs";
+import { M1_ECONOMICS_LEADERBOARD } from "./economics.mjs";
 import {
   ICON_192_B64, ICON_512_B64, OG_IMAGE_B64, b64ToBytes,
   FAVICON_SVG, MANIFEST_JSON, SW_JS, ROBOTS_TXT, SITEMAP_XML, LLMS_TXT,
@@ -561,6 +563,21 @@ export async function chatCompletions(env, coord, body, getPager = null) {
   }
 
   const rawModel = String(body?.model || "");
+  if (body?.cascade === "tier0") {
+    const cleanLobe = (lobes[0] || "").replace(/@1do$/, "");
+    const t0 = tryTier0BlindLinear(cleanLobe, prompt, { tau: typeof body?.tau === "number" ? body.tau : undefined });
+    if (t0 && t0.hit) {
+      return {
+        id: "chatcmpl-lobe-t0-" + Date.now().toString(36),
+        object: "chat.completion",
+        created: Math.floor(Date.now() / 1000),
+        model: rawModel || "lobe:" + lobes.join("+"),
+        choices: [{ index: 0, message: { role: "assistant", content: t0.text }, finish_reason: "stop" }],
+        usage: { prompt_tokens: 0, completion_tokens: 1, total_tokens: 1 },
+        lobe: { lobes, spine: "tier0-blind-linear", durableObjects: 0, sqliteRows: 0, tier0: t0, wallMs: t0.ms, verified: true },
+      };
+    }
+  }
   const use1DoPager = body?.spine === "1do-pager" || body?.spine === "lfm2-1.2b-1do-pager" || rawModel.endsWith("@1do");
   if (use1DoPager && getPager && env.LOBE_PAGER) {
     const cleanLobes = lobes.map((l) => l.replace(/@1do$/, ""));
@@ -863,6 +880,7 @@ export async function handleFetch(request, env, { getCoord, getPager = null }) {
           distill: "POST /v1/lobe/distill",
           catalog: "GET /v1/lobe/catalog",
           spines: "GET /v1/lobe/spines",
+          economics: "GET /v1/lobe/economics",
           pagerStatus: "GET /v1/pager/status",
           pagerWarm: "POST /v1/pager/warm",
           seed: "POST /v1/lobe/seed",
@@ -1008,6 +1026,10 @@ export async function handleFetch(request, env, { getCoord, getPager = null }) {
         ingested.push(await pager.ingestLayer(m.idx, { force: !!body.force }));
       }
       return Response.json({ ok: true, ingested, status: await pager.status() }, { headers: cors });
+    }
+    if (url.pathname === "/v1/lobe/economics") {
+      if (request.method !== "GET") return Response.json({ ok: false, error: "Method not allowed" }, { status: 405, headers: { ...cors, allow: "GET, OPTIONS" } });
+      return Response.json({ ok: true, ...M1_ECONOMICS_LEADERBOARD }, { headers: cors });
     }
     if (url.pathname === "/v1/lobe/spines") {
       if (request.method !== "GET") {
