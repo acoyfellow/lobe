@@ -804,7 +804,7 @@ export class LfmCoordDO extends DurableObject {
           h0Allowed = [];
           h1Allowed = [];
           for (const val of opts.enumValues) {
-            const ids = tok.encode(String(val));
+            const ids = tok.encode(String(val), false);
             if (!ids.length) continue;
             const tid = ids[0];
             if (!enumMap.has(tid)) enumMap.set(tid, String(val));
@@ -841,7 +841,7 @@ export class LfmCoordDO extends DurableObject {
         const winId = p0.maxVal >= p1.maxVal ? p0.argmaxId : p1.argmaxId;
         let winLabel = null;
         for (const val of opts.enumValues) {
-          const ids = tok.encode(String(val));
+          const ids = tok.encode(String(val), false);
           if (ids.length && ids[0] === winId) { winLabel = String(val); break; }
         }
         if (winLabel !== null) {
