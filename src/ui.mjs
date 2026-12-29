@@ -783,6 +783,22 @@ export function renderLobeUi(colo = "EDGE") {
               <td>0</td>
               <td>5,387</td>
             </tr>
+            <tr>
+              <td>Loop #3 · 1-DO LFM2-700M (Zero-Shot)</td>
+              <td>1 DO · 33.6 MiB · 0 bias</td>
+              <td>—</td>
+              <td>70.0% (5 FP)</td>
+              <td>0</td>
+              <td>21,109</td>
+            </tr>
+            <tr class="winner">
+              <td>M1 · Blind Tier-0 (1 KiB) + Escalation</td>
+              <td>0 DOs (55%) + Stage 2 (45%)</td>
+              <td>100.0%</td>
+              <td>77.5% ($3.91/1M)</td>
+              <td>0</td>
+              <td>0.3</td>
+            </tr>
           </tbody>
         </table>
       </div>
