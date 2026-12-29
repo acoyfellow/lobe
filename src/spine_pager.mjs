@@ -6,7 +6,12 @@
 import { DurableObject } from "cloudflare:workers";
 import lfm2Wasm from "./lfm2.wasm";
 import manifest from "./lfm2_manifest.json";
-import { BpeTokenizer, formatLfm2WithSystem } from "./tokenizers.mjs";
+import { BpeTokenizer } from "./tokenizers.mjs";
+function formatLfm2WithSystem(sys, user) {
+  const s = (sys || "").trim();
+  if (!s) return `<|im_start|>user\n${user}<|im_end|>\n<|im_start|>assistant\n`;
+  return `<|im_start|>system\n${s}<|im_end|>\n<|im_start|>user\n${user}<|im_end|>\n<|im_start|>assistant\n`;
+}
 import { decodeLobe, composeLobes, applyComposedDeltas } from "./lobe.mjs";
 import { SqliteLayerStore, CHUNK_BYTES } from "./lobe-pager.mjs";
 
