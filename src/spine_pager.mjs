@@ -6,8 +6,8 @@
 import { DurableObject } from "cloudflare:workers";
 import lfm2Wasm from "./lfm2.wasm";
 import manifest from "./lfm2_manifest.json";
-import { BpeTokenizer } from "./tokenizers.mjs";
-import { decodeLobe } from "./lobe.mjs";
+import { BpeTokenizer, formatLfm2WithSystem } from "./tokenizers.mjs";
+import { decodeLobe, composeLobes, applyComposedDeltas } from "./lobe.mjs";
 import { SqliteLayerStore, CHUNK_BYTES } from "./lobe-pager.mjs";
 
 const R2_PREFIX = "swarm/lfm2";
@@ -300,10 +300,10 @@ export class LobePagerDO extends DurableObject {
     };
   }
 
-  async loadLobeBiasMap(lobeIds = []) {
-    const biasMap = new Map();
-    let systemPrompt = "";
+  async loadLobeStack(lobeIds = []) {
+    const decodedList = [];
     for (const id of lobeIds) {
+      if (!id || id === "base") continue;
       let decoded = this.lobeCache.get(id);
       if (!decoded) {
         const obj = await this.env.SHARDS.get(`lobe/cartridges/${id}.lobe`);
@@ -312,16 +312,16 @@ export class LobePagerDO extends DurableObject {
           this.lobeCache.set(id, decoded);
         }
       }
-      if (!decoded) continue;
-      if (!systemPrompt && decoded.manifest?.systemPrompt) systemPrompt = decoded.manifest.systemPrompt;
-      if (decoded.biasIds && decoded.biasVals) {
-        for (let i = 0; i < decoded.biasIds.length; i++) {
-          const tid = decoded.biasIds[i];
-          biasMap.set(tid, (biasMap.get(tid) || 0) + decoded.biasVals[i]);
-        }
+      if (decoded) decodedList.push(decoded);
+    }
+    const composed = decodedList.length ? composeLobes(decodedList) : null;
+    const biasMap = new Map();
+    if (composed && composed.biasIds && composed.biasVals) {
+      for (let i = 0; i < composed.biasIds.length; i++) {
+        biasMap.set(composed.biasIds[i], (biasMap.get(composed.biasIds[i]) || 0) + composed.biasVals[i]);
       }
     }
-    return { biasMap, systemPrompt };
+    return { composed, biasMap, systemPrompt: composed?.systemPrompt || "" };
   }
 
   async classifyEnum({ userPrompt, systemPrompt = "", lobeIds = [], enumValues = ["SAFE", "DANGEROUS"] }) {
@@ -332,16 +332,13 @@ export class LobePagerDO extends DurableObject {
     const t0 = performance.now();
     const tok = await this.ensureTok();
     const spine = this.ensureSpine();
-    const { biasMap, systemPrompt: lobeSys } = await this.loadLobeBiasMap(lobeIds);
-    const sys = systemPrompt || lobeSys || "You are a helpful assistant.";
-
-    const full =
-      `<|startoftext|><|im_start|>system\n${sys}<|im_end|>\n` +
-      `<|im_start|>user\n${userPrompt}<|im_end|>\n` +
-      `<|im_start|>assistant\n`;
-    const promptIds = tok.encode(full, false);
+    const { composed, biasMap, systemPrompt: lobeSys } = await this.loadLobeStack(lobeIds);
+    const sys = systemPrompt || lobeSys || "";
+    const formatted = formatLfm2WithSystem(sys, userPrompt);
+    const promptIds = tok.encode(formatted);
 
     const hidden = spine.forward(promptIds);
+    if (composed) applyComposedDeltas(hidden, composed);
 
     const tidByVal = new Map();
     const tids = [];
