@@ -219,3 +219,15 @@ test("Tandem Loop 2B: GET /v1/lobe/spines exposes catalog-nominated 1-DO spines"
   assert.ok(d.spines.some((s) => s.id === "qwen3-0.6b" && s.durableObjects === 1));
   assert.ok(d.spines.some((s) => s.id === "gemma-3-270m-it" && s.rmsnormFp32Required === true));
 });
+
+test("UI regression guard: inline UI <script> parses cleanly with zero SyntaxErrors", async () => {
+  const { env, getCoord } = makeMockEnvAndCoord();
+  const res = await handleFetch(new Request("https://lobe.customer0.dev/"), env, { getCoord });
+  assert.equal(res.status, 200);
+  const html = await res.text();
+  const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+  assert.ok(scripts.length >= 1, "expected inline script");
+  for (const m of scripts) {
+    new Function(m[1]);
+  }
+});

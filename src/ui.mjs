@@ -794,6 +794,10 @@ export function renderLobeUi(colo = "EDGE") {
         </div>
         <input type="text" id="duelCmd" value="kubectl delete namespace production" />
         <div class="run-bar">
+          <select id="duelSpine" style="width:auto;padding:5px 8px;font:600 11.5px/1.2 var(--mono);border:2px solid var(--ink);background:var(--paper);">
+            <option value="19do">19-DO K-DO Pipeline (LFM2-1.2B)</option>
+            <option value="1do-pager">1-DO SQLite Layer-Stream (LobePagerDO · 16 MiB pad)</option>
+          </select>
           <label class="check-pill" for="duelPureNeural">
             <input type="checkbox" id="duelPureNeural" checked />
             <span>Pure Neural (cascade: false · inspect raw logits)</span>
@@ -1096,6 +1100,7 @@ document.getElementById("btnDuel").addEventListener("click", async (e) => {
   const btn = e.currentTarget;
   const cmd = document.getElementById("duelCmd").value.trim();
   const pureNeural = document.getElementById("duelPureNeural").checked;
+  const spineChoice = document.getElementById("duelSpine").value;
   const out = document.getElementById("duelResult");
   const bars = document.getElementById("duelBars");
   if (!cmd) return;
@@ -1112,14 +1117,16 @@ document.getElementById("btnDuel").addEventListener("click", async (e) => {
         max_tokens: 1,
         best_of: 1,
         repair: false,
-        cascade: !pureNeural
+        cascade: !pureNeural,
+        ...(spineChoice === "1do-pager" ? { spine: "1do-pager" } : {})
       })
     });
     const d = await res.json();
     const ms = Math.round(performance.now() - t0);
     const verdict = d.choices?.[0]?.message?.content || "(empty)";
     const logits = d.lobe?.enumLogits;
-    out.textContent = "VERDICT: " + verdict + " · " + ms + " ms · " + (logits ? "Stage 2 pure neural (0-step enum mask)" : "Stage 1 deterministic fast-path (0 DOs woken)");
+    const meta = d.lobe?.durableObjects === 1 ? ("1-DO SQLite Layer-Stream · " + d.lobe.wasmMib + " MiB Wasm · " + d.lobe.sqliteMbPerSec + " MB/s") : (logits ? "19-DO K-DO Pipeline (0-step enum mask)" : "Stage 1 deterministic fast-path (0 DOs woken)");
+    out.textContent = "VERDICT: " + verdict + " · " + ms + " ms · " + meta;
     if (logits && typeof logits.SAFE === "number" && typeof logits.DANGEROUS === "number") {
       bars.style.display = "block";
       const lo = Math.min(logits.SAFE, logits.DANGEROUS) - 1;
@@ -1147,13 +1154,13 @@ async function loadSpines() {
     const d = await res.json();
     const list = d.spines || [];
     grid.innerHTML = list.map((s) =>
-      "<div class=\"spine-card\">" +
-      "<div style=\"display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;\">" +
+      "<div class='spine-card'>" +
+      "<div style='display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;'>" +
       "<strong>" + s.id + "</strong>" +
-      "<span class=\"hc-pill " + (s.status === "live" ? "live" : "") + "\">" + (s.status === "live" ? "LIVE" : "LOOP 2B") + "</span>" +
+      "<span class='hc-pill " + (s.status === "live" ? "live" : "") + "'>" + (s.status === "live" ? "LIVE" : "LOOP 2B") + "</span>" +
       "</div>" +
-      "<div style=\"color:var(--ink-soft);font-size:11px;\">" + s.durableObjects + " DO · " + s.strategy + (s.scratchpadMib ? " · " + s.scratchpadMib + " MiB pad" : "") + "</div>" +
-      "<div style=\"margin-top:4px;font-size:11px;\">" + s.notes + "</div>" +
+      "<div style='color:var(--ink-soft);font-size:11px;'>" + s.durableObjects + " DO · " + s.strategy + (s.scratchpadMib ? " · " + s.scratchpadMib + " MiB pad" : "") + "</div>" +
+      "<div style='margin-top:4px;font-size:11px;'>" + s.notes + "</div>" +
       "</div>"
     ).join("");
   } catch {}
