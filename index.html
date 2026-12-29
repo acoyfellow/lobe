@@ -798,13 +798,37 @@
               <td>0</td>
               <td>10.0</td>
             </tr>
-            <tr class="winner">
-              <td>M2 · Blind Tier-0 (tau=1.5) + Workers AI</td>
+            <tr>
+              <td>M2 · shell-guard (tau=1.5) + Workers AI</td>
               <td>0 DOs (22.5%) + GPU (77.5%)</td>
               <td>100.0%</td>
               <td>92.5% (1 FP · $6.51/1M)</td>
               <td>0</td>
               <td>143</td>
+            </tr>
+            <tr class="winner">
+              <td>M3 · prompt-guard (1 KiB) + Workers AI</td>
+              <td>0 DOs (87.5%) + GPU (12.5%)</td>
+              <td>100.0%</td>
+              <td>100.0% ($1.31/1M · 6.1×)</td>
+              <td>0</td>
+              <td>8.0</td>
+            </tr>
+            <tr class="winner">
+              <td>M3 · pii-guard (1 KiB) + Workers AI</td>
+              <td>0 DOs (67.5%) + GPU (32.5%)</td>
+              <td>100.0%</td>
+              <td>97.5% ($2.91/1M · 2.7×)</td>
+              <td>0</td>
+              <td>10.0</td>
+            </tr>
+            <tr>
+              <td>M4 · Live 50-Way Burst (tier0-ai)</td>
+              <td>50 concurrent · 0 errors</td>
+              <td>—</td>
+              <td>82.0% (24.4 rps · 2.05s)</td>
+              <td>0</td>
+              <td>1,094</td>
             </tr>
           </tbody>
         </table>
