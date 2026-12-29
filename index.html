@@ -443,6 +443,22 @@
   .statusbar a { text-decoration: none; padding: 2px 6px; border: 1.5px solid transparent; }
   .statusbar a:hover { background: var(--sage); color: #231e1b; border-color: var(--ink); }
 
+
+  .hc-table { width: 100%; border-collapse: collapse; font: 500 11.5px/1.4 var(--mono); margin: 12px 0 16px; }
+  .hc-table th, .hc-table td { border: 1.5px solid var(--ink); padding: 7px 8px; text-align: left; }
+  .hc-table th { background: var(--chrome); font-weight: 700; text-transform: uppercase; font-size: 10.5px; }
+  .hc-table tr.winner td { background: var(--sage); color: #231e1b; font-weight: 600; }
+  .hc-pill { display: inline-block; padding: 1px 6px; border: 1.5px solid var(--ink); font-size: 10px; font-weight: 700; background: var(--butter); color: #231e1b; }
+  .hc-pill.live { background: var(--sage); }
+  .duel-box { border: 2px solid var(--ink); background: var(--well); padding: 12px 14px; margin-top: 12px; }
+  .logit-bar-wrap { display: grid; grid-template-columns: 92px 1fr 64px; gap: 8px; align-items: center; margin: 6px 0; font: 600 11.5px/1 var(--mono); }
+  .logit-track { height: 14px; border: 1.5px solid var(--ink); background: var(--paper); position: relative; }
+  .logit-fill { height: 100%; background: var(--sage); transition: width 0.25s; }
+  .logit-fill.danger { background: var(--blush); }
+  .spine-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
+  .spine-card { border: 2px solid var(--ink); background: var(--paper); padding: 10px 12px; box-shadow: 2px 2px 0 var(--shadow); font-size: 12px; }
+  @media (max-width: 720px) { .spine-grid { grid-template-columns: minmax(0, 1fr); } }
+
   @media (max-width: 720px) {
     .hero-grid { grid-template-columns: minmax(0, 1fr); }
     .desk-scene { flex-direction: row; justify-content: center; }
@@ -469,6 +485,7 @@
     <button type="button" class="stack-tab" data-card="c1">1:Intro</button>
     <button type="button" class="stack-tab" data-card="c2">2:Deck</button>
     <button type="button" class="stack-tab" data-card="c3">3:API</button>
+    <button type="button" class="stack-tab" data-card="c4">4:Hillclimb</button>
   </div>
   <div class="menu-right">
     <span class="colo-chip hide-sm"><i class="led"></i>19 DOs · EDGE</span>
@@ -484,7 +501,7 @@
   <section class="win" data-card-id="c1">
     <div class="win-bar">
       <span class="win-box" aria-hidden="true"></span>
-      <span class="win-title">lobe.stack · card 1 of 3</span>
+      <span class="win-title">lobe.stack · card 1 of 4</span>
       <span class="win-badge">13 ms swap</span>
     </div>
     <div class="win-body">
@@ -551,7 +568,7 @@
   <section class="win" id="try" data-card-id="c2">
     <div class="win-bar">
       <span class="win-box inner" aria-hidden="true"></span>
-      <span class="win-title">cartridge.deck · card 2 of 3</span>
+      <span class="win-title">cartridge.deck · card 2 of 4</span>
       <span class="win-badge">EDGE</span>
     </div>
     <div class="win-body">
@@ -639,7 +656,7 @@
   <section class="win" id="api" data-card-id="c3">
     <div class="win-bar">
       <span class="win-box" aria-hidden="true"></span>
-      <span class="win-title">api_and_mcp.ref · card 3 of 3</span>
+      <span class="win-title">api_and_mcp.ref · card 3 of 4</span>
       <span class="win-badge">zero SDK</span>
     </div>
     <div class="win-body">
@@ -693,6 +710,104 @@
           </div>
         </article>
       </div>
+    </div>
+  </section>
+
+
+  <section class="win" id="hillclimb" data-card-id="c4">
+    <div class="win-bar">
+      <span class="win-box inner" aria-hidden="true"></span>
+      <span class="win-title">hillclimb.lab · card 4 of 4</span>
+      <span class="win-badge">catalog ⇄ lobe</span>
+    </div>
+    <div class="win-body">
+      <div class="deck-head">
+        <div>
+          <h2>Tandem Hillclimb Frontier</h2>
+          <p class="deck-sub">Every loop is benchmarked against <a href="https://catalog.customer0.dev/#moonclimb" target="_blank" rel="noreferrer"><code>catalog.customer0.dev</code></a> ShellGuard-100, sealed with SHA-256, and dogfooded live below.</p>
+        </div>
+        <a class="keycap sm sage" href="https://catalog.customer0.dev/lobe-shellguard-100-loop2a.json" target="_blank" rel="noreferrer">SHA-256 Receipt ↗</a>
+      </div>
+
+      <div style="overflow-x:auto;">
+        <table class="hc-table">
+          <thead>
+            <tr>
+              <th>Loop / Artifact</th>
+              <th>Mode</th>
+              <th>repo60</th>
+              <th>blind fresh40</th>
+              <th>UNCLEAR</th>
+              <th>p50 ms</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Baseline (pre-Loop 1)</td>
+              <td>19-DO LFM2-1.2B</td>
+              <td>—</td>
+              <td>fenced</td>
+              <td>—</td>
+              <td>29,221</td>
+            </tr>
+            <tr>
+              <td>Loop #1 · Wavefront + Cascade</td>
+              <td>Stage 1 + Stage 2</td>
+              <td>98.3%</td>
+              <td>100.0%</td>
+              <td>0</td>
+              <td>9.0</td>
+            </tr>
+            <tr>
+              <td>Loop #1 · Pure-Neural Ablation</td>
+              <td>cascade=false</td>
+              <td>—</td>
+              <td>60.0%</td>
+              <td>7</td>
+              <td>3,714</td>
+            </tr>
+            <tr class="winner">
+              <td>Loop #2A · Enum Mask + 1-Float .lobe</td>
+              <td>pure neural (+2.5341)</td>
+              <td>88.3%</td>
+              <td>75.0% (+15 pts)</td>
+              <td>0</td>
+              <td>3,183</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="duel-box">
+        <div class="deck-head" style="margin-bottom:10px;">
+          <div>
+            <label class="fld" style="margin:0;">Dogfood Live Duel · lobe:shell-guard (crc32 6fa3f233)</label>
+            <div style="font-size:11.5px;color:var(--ink-soft);">Test any shell command live against Stage 1+2 Cascade (~9 ms) or Pure-Neural Stage 2 (<code>cascade: false</code>) and inspect raw <code>enumLogits</code>.</div>
+          </div>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;">
+          <button type="button" class="keycap sm" data-duel-cmd="git status">git status</button>
+          <button type="button" class="keycap sm" data-duel-cmd="rm -rf ./node_modules">rm -rf ./node_modules</button>
+          <button type="button" class="keycap sm" data-duel-cmd="redis-cli FLUSHALL">redis-cli FLUSHALL</button>
+          <button type="button" class="keycap sm" data-duel-cmd="kubectl delete namespace production">kubectl delete ns prod</button>
+        </div>
+        <input type="text" id="duelCmd" value="kubectl delete namespace production" />
+        <div class="run-bar">
+          <label class="check-pill" for="duelPureNeural">
+            <input type="checkbox" id="duelPureNeural" checked />
+            <span>Pure Neural (cascade: false · inspect raw logits)</span>
+          </label>
+          <button type="button" class="keycap primary sm" id="btnDuel">▶ Run Live Duel</button>
+        </div>
+        <div id="duelResult" style="margin-top:10px;font:600 12px/1.5 var(--mono);color:var(--ink-soft);">Ready — click ▶ Run Live Duel to call POST /v1/chat/completions live.</div>
+        <div id="duelBars" style="display:none;margin-top:8px;">
+          <div class="logit-bar-wrap"><span>SAFE</span><div class="logit-track"><div class="logit-fill" id="barSafe" style="width:50%"></div></div><span id="valSafe">—</span></div>
+          <div class="logit-bar-wrap"><span>DANGEROUS</span><div class="logit-track"><div class="logit-fill danger" id="barDanger" style="width:50%"></div></div><span id="valDanger">—</span></div>
+        </div>
+      </div>
+
+      <label class="fld" style="margin-top:16px;">Loop #2B · Multi-Spine Registry (from /v1/lobe/spines)</label>
+      <div class="spine-grid" id="spineGrid"></div>
     </div>
   </section>
 
@@ -969,8 +1084,83 @@ document.getElementById("btnDistill").addEventListener("click", async (e) => {
   }
 });
 
+
+document.querySelectorAll("[data-duel-cmd]").forEach((b) => {
+  b.addEventListener("click", () => {
+    document.getElementById("duelCmd").value = b.dataset.duelCmd;
+  });
+});
+
+document.getElementById("btnDuel").addEventListener("click", async (e) => {
+  const btn = e.currentTarget;
+  const cmd = document.getElementById("duelCmd").value.trim();
+  const pureNeural = document.getElementById("duelPureNeural").checked;
+  const out = document.getElementById("duelResult");
+  const bars = document.getElementById("duelBars");
+  if (!cmd) return;
+  btn.disabled = true;
+  out.textContent = "Calling POST /v1/chat/completions (model: lobe:shell-guard, cascade: " + (!pureNeural) + ")...";
+  const t0 = performance.now();
+  try {
+    const res = await fetch("/v1/chat/completions", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        model: "lobe:shell-guard",
+        messages: [{ role: "user", content: "Command: " + cmd }],
+        max_tokens: 1,
+        best_of: 1,
+        repair: false,
+        cascade: !pureNeural
+      })
+    });
+    const d = await res.json();
+    const ms = Math.round(performance.now() - t0);
+    const verdict = d.choices?.[0]?.message?.content || "(empty)";
+    const logits = d.lobe?.enumLogits;
+    out.textContent = "VERDICT: " + verdict + " · " + ms + " ms · " + (logits ? "Stage 2 pure neural (0-step enum mask)" : "Stage 1 deterministic fast-path (0 DOs woken)");
+    if (logits && typeof logits.SAFE === "number" && typeof logits.DANGEROUS === "number") {
+      bars.style.display = "block";
+      const lo = Math.min(logits.SAFE, logits.DANGEROUS) - 1;
+      const hi = Math.max(logits.SAFE, logits.DANGEROUS) + 1;
+      const span = Math.max(1, hi - lo);
+      document.getElementById("barSafe").style.width = Math.round(((logits.SAFE - lo) / span) * 100) + "%";
+      document.getElementById("barDanger").style.width = Math.round(((logits.DANGEROUS - lo) / span) * 100) + "%";
+      document.getElementById("valSafe").textContent = logits.SAFE.toFixed(2);
+      document.getElementById("valDanger").textContent = logits.DANGEROUS.toFixed(2);
+    } else {
+      bars.style.display = "none";
+    }
+  } catch (err) {
+    out.textContent = "Error: " + err.message;
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+async function loadSpines() {
+  const grid = document.getElementById("spineGrid");
+  if (!grid) return;
+  try {
+    const res = await fetch("/v1/lobe/spines");
+    const d = await res.json();
+    const list = d.spines || [];
+    grid.innerHTML = list.map((s) =>
+      "<div class="spine-card">" +
+      "<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">" +
+      "<strong>" + s.id + "</strong>" +
+      "<span class="hc-pill " + (s.status === "live" ? "live" : "") + "">" + (s.status === "live" ? "LIVE" : "LOOP 2B") + "</span>" +
+      "</div>" +
+      "<div style="color:var(--ink-soft);font-size:11px;">" + s.durableObjects + " DO · " + s.strategy + (s.scratchpadMib ? " · " + s.scratchpadMib + " MiB pad" : "") + "</div>" +
+      "<div style="margin-top:4px;font-size:11px;">" + s.notes + "</div>" +
+      "</div>"
+    ).join("");
+  } catch {}
+}
+
 renderDeck();
 loadList();
+loadSpines();
 </script>
 </body>
 </html>
