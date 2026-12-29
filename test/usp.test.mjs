@@ -208,3 +208,14 @@ test("Step 3: POST /v1/lobe/distill & MCP lobe_distill compile + verify + sign r
   assert.ok(mcpData.result.tools.some((t) => t.name === "lobe_distill"));
 });
 
+
+test("Tandem Loop 2B: GET /v1/lobe/spines exposes catalog-nominated 1-DO spines", async () => {
+  const { env, getCoord } = makeMockEnvAndCoord();
+  const res = await handleFetch(new Request("https://lobe.customer0.dev/v1/lobe/spines"), env, { getCoord });
+  assert.equal(res.status, 200);
+  const d = await res.json();
+  assert.equal(d.ok, true);
+  assert.ok(d.spines.some((s) => s.id === "lfm2-1.2b" && s.status === "live"));
+  assert.ok(d.spines.some((s) => s.id === "qwen3-0.6b" && s.durableObjects === 1));
+  assert.ok(d.spines.some((s) => s.id === "gemma-3-270m-it" && s.rmsnormFp32Required === true));
+});

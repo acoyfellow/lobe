@@ -7,6 +7,7 @@ import { handleMcpRequest } from "./mcp.mjs";
 import { renderLobeUi } from "./ui.mjs";
 import { BUILTIN_CARTRIDGES, getBuiltinCartridge, resolveBundledVerifier } from "./catalog.mjs";
 import { tryStage1FastPath } from "./cascade.mjs";
+import { SPINE_REGISTRY } from "./spines.mjs";
 import {
   ICON_192_B64, ICON_512_B64, OG_IMAGE_B64, b64ToBytes,
   FAVICON_SVG, MANIFEST_JSON, SW_JS, ROBOTS_TXT, SITEMAP_XML, LLMS_TXT,
@@ -812,6 +813,7 @@ export async function handleFetch(request, env, { getCoord }) {
           eval: "POST /v1/lobe/eval",
           distill: "POST /v1/lobe/distill",
           catalog: "GET /v1/lobe/catalog",
+          spines: "GET /v1/lobe/spines",
           seed: "POST /v1/lobe/seed",
           chatCompletions: "POST /v1/chat/completions",
           models: "GET /v1/models",
@@ -934,6 +936,12 @@ export async function handleFetch(request, env, { getCoord }) {
       }
       const body = await parseJsonBody(request);
       return Response.json(await chatCompletions(env, getCoord(env), body), { headers: cors });
+    }
+    if (url.pathname === "/v1/lobe/spines") {
+      if (request.method !== "GET") {
+        return Response.json({ ok: false, error: "Method not allowed" }, { status: 405, headers: { ...cors, allow: "GET, OPTIONS" } });
+      }
+      return Response.json({ ok: true, count: SPINE_REGISTRY.length, spines: SPINE_REGISTRY }, { headers: cors });
     }
     if (url.pathname === "/v1/lobe/catalog") {
       if (request.method !== "GET") {
