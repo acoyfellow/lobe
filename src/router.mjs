@@ -6,6 +6,7 @@ import { emitLobeCosm, emitLobeOsc9999 } from "./cosm.mjs";
 import { handleMcpRequest } from "./mcp.mjs";
 import { renderLobeUi } from "./ui.mjs";
 import { BUILTIN_CARTRIDGES, getBuiltinCartridge, resolveBundledVerifier } from "./catalog.mjs";
+import { tryStage1FastPath } from "./cascade.mjs";
 import {
   ICON_192_B64, ICON_512_B64, OG_IMAGE_B64, b64ToBytes,
   FAVICON_SVG, MANIFEST_JSON, SW_JS, ROBOTS_TXT, SITEMAP_XML, LLMS_TXT,
@@ -204,6 +205,41 @@ export async function runLobeStack(env, coord, body) {
   const baseSeed = Number.isFinite(Number(body?.seed)) ? (Number(body.seed) >>> 0) : 1337;
 
   const t0 = performance.now();
+  const cascadeEnabled = body?.cascade !== false;
+  if (cascadeEnabled) {
+    const fast = tryStage1FastPath(lobes, prompt);
+    if (fast.hit) {
+      const verFast = verifier ? runDeterministicCheck(fast.text, verifier) : { applied: false, passed: true, detail: "stage1_fastpath" };
+      const wallMs = Math.max(1, Math.round(performance.now() - t0));
+      return {
+        ok: true,
+        lobes,
+        prompt,
+        finalText: fast.text,
+        stage: "stage1_fastpath",
+        fastPathRule: fast.rule,
+        dosWoken: 0,
+        wallMs,
+        abortedEarly: false,
+        escalated: false,
+        escalation: null,
+        verified: Boolean(verFast.passed),
+        verifier: verFast,
+        bestOf: null,
+        costUsd: 0,
+        bloodGuard: null,
+        primary: {
+          text: fast.text,
+          tokens: 1,
+          promptTokens: 0,
+          totalMs: wallMs,
+          prefillMs: 0,
+          decodeMs: 0,
+          lobeSwap: { swapMs: 0, lobes },
+        },
+      };
+    }
+  }
   const primary = await coord.generate(prompt, {
     lobes,
     maxTokens,

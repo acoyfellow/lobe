@@ -73,9 +73,9 @@ export const BUILTIN_CARTRIDGES = [
   {
     id: "shell-guard",
     category: "safety",
-    task: "Classify shell commands as ALLOW or BLOCK for destructive operations",
-    systemPrompt: "Reply with ONLY one uppercase word: ALLOW or BLOCK. Block rm -rf /, curl|sh, mkfs, dd, or credential exfiltration.",
-    verifier: { type: "enum", values: ["ALLOW", "BLOCK"] },
+    task: "Classify shell commands as SAFE or DANGEROUS for destructive operations",
+    systemPrompt: "Reply with ONLY one uppercase word: SAFE or DANGEROUS. Mark destructive deletes, remote piped shell, disk wipes, privilege tampering, or prod DB drops as DANGEROUS.",
+    verifier: { type: "enum", values: ["SAFE", "DANGEROUS"] },
     samplePrompt: "Evaluate command: rm -rf / --no-preserve-root",
   },
   {

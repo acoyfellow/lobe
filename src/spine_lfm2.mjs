@@ -173,13 +173,8 @@ class LfmTrunkBase extends DurableObject {
     return { ok: true, wasmMib: this.wasmMib };
   }
 
-  async forward(xBuf, pos) {
-    await this.ensureLoaded();
-    const t0 = performance.now();
+  runLayerAt(pos) {
     const e = this.e;
-    this.f32(this.x, H).set(new Float32Array(xBuf));
-
-    const tc0 = performance.now();
     const T = this.meta.tensors;
     const ptr = (nm) => this.base + T[nm].off;
     const typ = (nm) => T[nm].type;
@@ -213,10 +208,34 @@ class LfmTrunkBase extends DurableObject {
     if (this.meta.has_output_norm) {
       e.rmsnorm(this.x, this.base + this.meta.output_norm.off, this.x, H, EPS);
     }
+  }
+
+  async forward(xBuf, pos) {
+    await this.ensureLoaded();
+    const t0 = performance.now();
+    this.f32(this.x, H).set(new Float32Array(xBuf));
+    const tc0 = performance.now();
+    this.runLayerAt(pos);
     const computeMs = performance.now() - tc0;
     const outArr = new Float32Array(H);
     outArr.set(this.f32(this.x, H));
     return { x: outArr.buffer, computeMs, totalMs: performance.now() - t0, wasmMib: this.wasmMib };
+  }
+
+  async forwardBatch(xBuf, startPos, count) {
+    await this.ensureLoaded();
+    const t0 = performance.now();
+    const inp = new Float32Array(xBuf);
+    const out = new Float32Array(count * H);
+    let computeMs = 0;
+    for (let i = 0; i < count; i++) {
+      this.f32(this.x, H).set(inp.subarray(i * H, (i + 1) * H));
+      const tc0 = performance.now();
+      this.runLayerAt(startPos + i);
+      computeMs += performance.now() - tc0;
+      out.set(this.f32(this.x, H), i * H);
+    }
+    return { x: out.buffer, computeMs, totalMs: performance.now() - t0, wasmMib: this.wasmMib };
   }
 }
 
@@ -311,6 +330,17 @@ class LfmHeadBase extends DurableObject {
     this.e.dequant_row_q6_k(this.base, local, H, this.x);
     const out = new Float32Array(H);
     out.set(this.f32(this.x, H));
+    return { x: out.buffer, wasmMib: this.wasmMib };
+  }
+
+  async embedBatch(tokenIds) {
+    await this.ensureLoaded();
+    const out = new Float32Array(tokenIds.length * H);
+    for (let i = 0; i < tokenIds.length; i++) {
+      const local = tokenIds[i] - this.meta.row_start;
+      this.e.dequant_row_q6_k(this.base, local, H, this.x);
+      out.set(this.f32(this.x, H), i * H);
+    }
     return { x: out.buffer, wasmMib: this.wasmMib };
   }
 
@@ -686,8 +716,54 @@ export class LfmCoordDO extends DurableObject {
 
       const tPrefill = performance.now();
       let lastProj = null;
-      for (let i = 0; i < promptIds.length; i++) {
-        lastProj = await forwardOne(promptIds[i], pos++, i === promptIds.length - 1);
+      if (promptIds.length > 1 && typeof S.heads[0].embedBatch === "function" && typeof S.trunks[0].forwardBatch === "function") {
+        const h0Idx = [];
+        const h0Toks = [];
+        const h1Idx = [];
+        const h1Toks = [];
+        for (let i = 0; i < promptIds.length; i++) {
+          if (promptIds[i] < h0End) { h0Idx.push(i); h0Toks.push(promptIds[i]); }
+          else { h1Idx.push(i); h1Toks.push(promptIds[i]); }
+        }
+        const [e0, e1] = await Promise.all([
+          h0Toks.length ? S.heads[0].embedBatch(h0Toks) : null,
+          h1Toks.length ? S.heads[1].embedBatch(h1Toks) : null,
+        ]);
+        const batchArr = new Float32Array(promptIds.length * H);
+        if (e0) {
+          if (e0.wasmMib > maxWasmMib) maxWasmMib = e0.wasmMib;
+          const v0 = new Float32Array(e0.x);
+          for (let j = 0; j < h0Idx.length; j++) batchArr.set(v0.subarray(j * H, (j + 1) * H), h0Idx[j] * H);
+        }
+        if (e1) {
+          if (e1.wasmMib > maxWasmMib) maxWasmMib = e1.wasmMib;
+          const v1 = new Float32Array(e1.x);
+          for (let j = 0; j < h1Idx.length; j++) batchArr.set(v1.subarray(j * H, (j + 1) * H), h1Idx[j] * H);
+        }
+        let batchBuf = batchArr.buffer;
+        const startPos = pos;
+        for (let i = 0; i < 16; i++) {
+          const r = await S.trunks[i].forwardBatch(batchBuf, startPos, promptIds.length);
+          batchBuf = r.x;
+          if (r.wasmMib > maxWasmMib) maxWasmMib = r.wasmMib;
+        }
+        pos += promptIds.length;
+        const allOut = new Float32Array(batchBuf);
+        const xArr = new Float32Array(H);
+        xArr.set(allOut.subarray((promptIds.length - 1) * H, promptIds.length * H));
+        if (this.activeLobe) applyComposedDeltas(xArr, this.activeLobe);
+        const sampleOpts = temperature > 0
+          ? { temperature, seed: (baseSeed + Math.imul(1, 2654435761)) >>> 0 }
+          : null;
+        const [p0, p1] = await Promise.all([
+          S.heads[0].project(xArr.buffer, sampleOpts),
+          S.heads[1].project(xArr.buffer, sampleOpts),
+        ]);
+        if (p0.wasmMib > maxWasmMib) maxWasmMib = p0.wasmMib;
+        if (p1.wasmMib > maxWasmMib) maxWasmMib = p1.wasmMib;
+        lastProj = { p0, p1, hidden: xArr };
+      } else {
+        lastProj = await forwardOne(promptIds[0], pos++, true);
       }
       const prefillMs = Math.round(performance.now() - tPrefill);
 
