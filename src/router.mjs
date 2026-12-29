@@ -518,7 +518,7 @@ export async function listOpenAiModels(env) {
   return { object: "list", data: Array.from(byId.values()) };
 }
 
-export async function chatCompletions(env, coord, body) {
+export async function chatCompletions(env, coord, body, getPager = null) {
   if (!Array.isArray(body?.messages) || !body.messages.length) {
     throw new HttpError(400, "messages must be a non-empty array");
   }
@@ -568,7 +568,7 @@ export async function chatCompletions(env, coord, body) {
     if (body?.cascade !== false) {
       const s1 = tryStage1FastPath(cleanLobes[0], prompt);
       if (s1 && s1.hit) {
-        return Response.json({
+        return {
           id: "chatcmpl-lobe-1do-" + Date.now().toString(36),
           object: "chat.completion",
           created: Math.floor(Date.now() / 1000),
@@ -576,7 +576,7 @@ export async function chatCompletions(env, coord, body) {
           choices: [{ index: 0, message: { role: "assistant", content: s1.text }, finish_reason: "stop" }],
           usage: { prompt_tokens: 0, completion_tokens: 1, total_tokens: 1 },
           lobe: { lobes: cleanLobes, spine: "lfm2-1.2b-1do-pager", durableObjects: 0, stage1: s1, wallMs: s1.ms, verified: true },
-        }, { headers: cors });
+        };
       }
     }
     const pRes = await getPager(env).classifyEnum({
@@ -585,8 +585,8 @@ export async function chatCompletions(env, coord, body) {
       lobeIds: cleanLobes,
       enumValues,
     });
-    if (!pRes.ok) return Response.json(pRes, { status: 503, headers: cors });
-    return Response.json({
+    if (!pRes.ok) throw new HttpError(503, pRes.error || "LobePagerDO not ready");
+    return {
       id: "chatcmpl-lobe-1do-" + Date.now().toString(36),
       object: "chat.completion",
       created: Math.floor(Date.now() / 1000),
@@ -606,7 +606,7 @@ export async function chatCompletions(env, coord, body) {
         verified: true,
         enumLogits: pRes.enumLogits,
       },
-    }, { headers: cors });
+    };
   }
 
   const runRes = await runLobeStack(env, coord, {
@@ -986,7 +986,7 @@ export async function handleFetch(request, env, { getCoord, getPager = null }) {
         return Response.json({ ok: false, error: "Method not allowed" }, { status: 405, headers: { ...cors, allow: "POST, OPTIONS" } });
       }
       const body = await parseJsonBody(request);
-      return Response.json(await chatCompletions(env, getCoord(env), body), { headers: cors });
+      return Response.json(await chatCompletions(env, getCoord(env), body, getPager), { headers: cors });
     }
     if (url.pathname === "/v1/pager/status") {
       if (!getPager || !env.LOBE_PAGER) return Response.json({ ok: false, error: "LOBE_PAGER binding not configured" }, { status: 501, headers: cors });
