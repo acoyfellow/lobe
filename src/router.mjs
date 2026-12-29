@@ -571,6 +571,7 @@ export async function chatCompletions(env, coord, body) {
     best_of: body?.best_of ?? (verify ? 4 : 1),
     repair: body?.repair,
     useBundledVerifier: true,
+    cascade: body?.cascade,
   });
 
   const promptTokens = runRes.primary?.promptTokens || 0;
