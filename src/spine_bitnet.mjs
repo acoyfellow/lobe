@@ -122,6 +122,32 @@ class BitNetTrunkBaseDO extends DurableObject {
     this.ready = true;
   }
 
+  async rpcWarm() {
+    await this.ensureLoaded();
+    return { ok: true, role: "trunk", shard: this.shardIndex, load_ms: this.loadMs, wasm_mem_mib: +(this.e.memory.buffer.byteLength / 1048576).toFixed(2) };
+  }
+  async rpcStep(pos, inU8) {
+    await this.ensureLoaded();
+    const xPtr = this.e.get_x_ptr();
+    new Uint8Array(this.e.memory.buffer, xPtr, D_MODEL * 4).set(inU8);
+    this.e.forward_hidden(pos);
+    const out = new Uint8Array(D_MODEL * 4);
+    out.set(new Uint8Array(this.e.memory.buffer, xPtr, D_MODEL * 4));
+    return out;
+  }
+  async rpcStepBatch(posStart, count, inU8) {
+    await this.ensureLoaded();
+    const out = new Uint8Array(count * D_MODEL * 4);
+    const xPtr = this.e.get_x_ptr();
+    for (let i = 0; i < count; i++) {
+      const off = i * D_MODEL * 4;
+      new Uint8Array(this.e.memory.buffer, xPtr, D_MODEL * 4).set(inU8.subarray(off, off + D_MODEL * 4));
+      this.e.forward_hidden(posStart + i);
+      out.set(new Uint8Array(this.e.memory.buffer, xPtr, D_MODEL * 4), off);
+    }
+    return out;
+  }
+
   async fetch(request) {
     const url = new URL(request.url);
     if (url.pathname === "/status") {
@@ -245,6 +271,25 @@ class BitNetHeadBaseDO extends DurableObject {
     const bestLocal = this.e.sample_argmax();
     const logits = new Float32Array(this.e.memory.buffer, logitsPtr, this.rows);
     return { id: this.rowStart + bestLocal, logit: logits[bestLocal] };
+  }
+
+  async rpcWarm() {
+    await this.ensureLoaded();
+    return { ok: true, role: "head", shard: this.shardIndex, wasm_simd: true, load_ms: this.loadMs, wasm_mem_mib: +(this.e.memory.buffer.byteLength / 1048576).toFixed(2) };
+  }
+  async rpcEmbedBatch(ids) {
+    await this.ensureLoaded();
+    const out = new Float32Array(ids.length * D_MODEL);
+    for (let i = 0; i < ids.length; i++) out.set(this.embedLocal(ids[i] - this.rowStart), i * D_MODEL);
+    return new Uint8Array(out.buffer);
+  }
+  async rpcLogits(xU8) {
+    await this.ensureLoaded();
+    const xF32 = new Float32Array(xU8.buffer, xU8.byteOffset, D_MODEL);
+    const t0 = Date.now();
+    const best = this.scoreLogits(xF32);
+    const emb = this.embedLocal(best.id - this.rowStart);
+    return { ok: true, shard: this.shardIndex, wasm_simd: true, ms: Date.now() - t0, ...best, embed_u8: new Uint8Array(emb.buffer) };
   }
 
   async fetch(request) {

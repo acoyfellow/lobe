@@ -139,9 +139,7 @@ async function embedTokensBatch(heads, tokenIds) {
   await Promise.all(
     byShard.map(async (items, shard) => {
       if (!items.length) return;
-      const idsStr = items.map((x) => x.id).join(",");
-      const ab = await heads[shard].fetch(`https://do/embed?ids=${idsStr}`).then((r) => r.arrayBuffer());
-      const src = new Uint8Array(ab);
+      const src = await heads[shard].rpcEmbedBatch(items.map((x) => x.id));
       for (let k = 0; k < items.length; k++) {
         out.set(src.subarray(k * D_MODEL * 4, (k + 1) * D_MODEL * 4), items[k].pos * D_MODEL * 4);
       }
@@ -212,11 +210,7 @@ export async function generateBitNetSpine(env, {
       const prevInStage = stageTail[s];
       const prevStageOut = cur;
       const next = Promise.all([prevInStage, prevStageOut]).then(async ([, buf]) => {
-        const res = await trunks[s].fetch(`https://do/step_batch?pos=${start}&count=${cnt}`, {
-          method: "POST",
-          body: buf,
-        });
-        return new Uint8Array(await res.arrayBuffer());
+        return trunks[s].rpcStepBatch(start, cnt, buf);
       });
       stageTail[s] = next.then(() => {});
       cur = next;
@@ -231,9 +225,7 @@ export async function generateBitNetSpine(env, {
     cartridge
   );
 
-  const headRes0 = await Promise.all(
-    heads.map((h) => h.fetch("https://do/logits", { method: "POST", body: lastX }).then((r) => r.json()))
-  );
+  const headRes0 = await Promise.all(heads.map((h) => h.rpcLogits(lastX)));
   let best = headRes0.reduce((a, b) => (b.logit > a.logit ? b : a));
   const prefillMs = Date.now() - tPrefill0;
 
@@ -246,23 +238,17 @@ export async function generateBitNetSpine(env, {
   const tDec0 = Date.now();
   for (let g = 1; g < maxTokens; g++) {
     if (best.id === tok.eosId || pos >= MAX_SEQ) break;
-    let xBuf = best.embed_b64
-      ? b64ToBytes(best.embed_b64)
-      : new Uint8Array(await heads[Math.floor(best.id / ROWS_PER_HEAD)].fetch(`https://do/embed?id=${best.id}`).then((r) => r.arrayBuffer()));
+    let xBuf = best.embed_u8;
 
     const tT0 = Date.now();
     for (let s = 0; s < 5; s++) {
-      xBuf = new Uint8Array(
-        await trunks[s].fetch(`https://do/step?pos=${pos}`, { method: "POST", body: xBuf }).then((r) => r.arrayBuffer())
-      );
+      xBuf = await trunks[s].rpcStep(pos, xBuf);
     }
     xBuf = applyHiddenCartridge(xBuf, cartridge);
     trunkMsTotal += Date.now() - tT0;
 
     const tH0 = Date.now();
-    const headRes = await Promise.all(
-      heads.map((h) => h.fetch("https://do/logits", { method: "POST", body: xBuf }).then((r) => r.json()))
-    );
+    const headRes = await Promise.all(heads.map((h) => h.rpcLogits(xBuf)));
     headMsTotal += Date.now() - tH0;
 
     best = headRes.reduce((a, b) => (b.logit > a.logit ? b : a));
