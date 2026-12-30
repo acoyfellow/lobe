@@ -103,6 +103,42 @@
       {
         "name": "LOBE_JIT",
         "class_name": "LobeJitDO"
+      },
+      {
+        "name": "BITNET_TRUNK_0",
+        "class_name": "BitNetTrunk0DO"
+      },
+      {
+        "name": "BITNET_TRUNK_1",
+        "class_name": "BitNetTrunk1DO"
+      },
+      {
+        "name": "BITNET_TRUNK_2",
+        "class_name": "BitNetTrunk2DO"
+      },
+      {
+        "name": "BITNET_TRUNK_3",
+        "class_name": "BitNetTrunk3DO"
+      },
+      {
+        "name": "BITNET_TRUNK_4",
+        "class_name": "BitNetTrunk4DO"
+      },
+      {
+        "name": "BITNET_HEAD_0",
+        "class_name": "BitNetHead0DO"
+      },
+      {
+        "name": "BITNET_HEAD_1",
+        "class_name": "BitNetHead1DO"
+      },
+      {
+        "name": "BITNET_HEAD_2",
+        "class_name": "BitNetHead2DO"
+      },
+      {
+        "name": "BITNET_HEAD_3",
+        "class_name": "BitNetHead3DO"
       }
     ]
   },
@@ -141,6 +177,20 @@
       "tag": "v3",
       "new_sqlite_classes": [
         "LobeJitDO"
+      ]
+    },
+    {
+      "tag": "v4",
+      "new_sqlite_classes": [
+        "BitNetTrunk0DO",
+        "BitNetTrunk1DO",
+        "BitNetTrunk2DO",
+        "BitNetTrunk3DO",
+        "BitNetTrunk4DO",
+        "BitNetHead0DO",
+        "BitNetHead1DO",
+        "BitNetHead2DO",
+        "BitNetHead3DO"
       ]
     }
   ],

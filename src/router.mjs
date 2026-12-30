@@ -1,3 +1,4 @@
+import { warmBitNetSpine, statusBitNetSpine, generateBitNetSpine } from "./bitnet_client.mjs";
 import { LOBE_GUARD_MJS, WORKER_MIDDLEWARE_JS } from "./lobe_guard_bundle.mjs";
 import { SKILL_MD } from "./skill.mjs";
 import { inspectLobeBinary, sha256Hex, DEFAULT_SPINE, DEFAULT_SPINE_HASH } from "./lobe.mjs";
@@ -1145,6 +1146,23 @@ export async function handleFetch(request, env, { getCoord, getPager = null }) {
         status: out.ok ? 200 : 404,
         headers: { ...cors, ...(out.ok ? { "content-disposition": 'attachment; filename="' + route + '.lobe.json"' } : {}) },
       });
+    }
+    if (url.pathname === "/v1/bitnet/status" && request.method === "GET") {
+      const session = url.searchParams.get("session") || "bitnet-2b-spine";
+      return Response.json(await statusBitNetSpine(env, session), { headers: cors });
+    }
+    if (url.pathname === "/v1/bitnet/warm" && request.method === "POST") {
+      const body = await request.json().catch(() => ({}));
+      return Response.json(await warmBitNetSpine(env, body.session || "bitnet-2b-spine"), { headers: cors });
+    }
+    if (url.pathname === "/v1/bitnet/generate" && request.method === "POST") {
+      const body = await request.json().catch(() => ({}));
+      return Response.json(await generateBitNetSpine(env, {
+        prompt: body.prompt,
+        maxTokens: Math.min(64, Number(body.maxTokens || body.max_tokens || 16)),
+        rawPrompt: Boolean(body.rawPrompt),
+        sessionName: body.session || "bitnet-2b-spine",
+      }), { headers: cors });
     }
     if (url.pathname === "/lobe-guard.mjs") {
       return new Response(LOBE_GUARD_MJS, {

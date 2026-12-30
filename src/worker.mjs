@@ -1,3 +1,7 @@
+export {
+  BitNetTrunk0DO, BitNetTrunk1DO, BitNetTrunk2DO, BitNetTrunk3DO, BitNetTrunk4DO,
+  BitNetHead0DO, BitNetHead1DO, BitNetHead2DO, BitNetHead3DO,
+} from "./spine_bitnet.mjs";
 export { LobeJitDO } from "./jit_do.mjs";
 import lobeGuardWasm from "./lobe_guard.wasm";
 import { registerBundledBloodGuard } from "./blood_guard.mjs";
