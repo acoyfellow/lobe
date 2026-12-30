@@ -1,3 +1,4 @@
+export { LobeJitDO } from "./jit_do.mjs";
 import lobeGuardWasm from "./lobe_guard.wasm";
 import { registerBundledBloodGuard } from "./blood_guard.mjs";
 registerBundledBloodGuard(lobeGuardWasm);
