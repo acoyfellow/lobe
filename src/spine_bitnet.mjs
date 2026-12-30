@@ -202,11 +202,36 @@ class BitNetTrunkBaseDO extends DurableObject {
   }
 }
 
-export class BitNetTrunk0DO extends BitNetTrunkBaseDO { constructor(c, e) { super(c, e, 0); } }
-export class BitNetTrunk1DO extends BitNetTrunkBaseDO { constructor(c, e) { super(c, e, 1); } }
-export class BitNetTrunk2DO extends BitNetTrunkBaseDO { constructor(c, e) { super(c, e, 2); } }
-export class BitNetTrunk3DO extends BitNetTrunkBaseDO { constructor(c, e) { super(c, e, 3); } }
-export class BitNetTrunk4DO extends BitNetTrunkBaseDO { constructor(c, e) { super(c, e, 4); } }
+export class BitNetTrunk0DO extends BitNetTrunkBaseDO {
+  constructor(c, e) { super(c, e, 0); }
+  rpcWarm() { return super.rpcWarm(); }
+  rpcStep(pos, inU8) { return super.rpcStep(pos, inU8); }
+  rpcStepBatch(posStart, count, inU8) { return super.rpcStepBatch(posStart, count, inU8); }
+}
+export class BitNetTrunk1DO extends BitNetTrunkBaseDO {
+  constructor(c, e) { super(c, e, 1); }
+  rpcWarm() { return super.rpcWarm(); }
+  rpcStep(pos, inU8) { return super.rpcStep(pos, inU8); }
+  rpcStepBatch(posStart, count, inU8) { return super.rpcStepBatch(posStart, count, inU8); }
+}
+export class BitNetTrunk2DO extends BitNetTrunkBaseDO {
+  constructor(c, e) { super(c, e, 2); }
+  rpcWarm() { return super.rpcWarm(); }
+  rpcStep(pos, inU8) { return super.rpcStep(pos, inU8); }
+  rpcStepBatch(posStart, count, inU8) { return super.rpcStepBatch(posStart, count, inU8); }
+}
+export class BitNetTrunk3DO extends BitNetTrunkBaseDO {
+  constructor(c, e) { super(c, e, 3); }
+  rpcWarm() { return super.rpcWarm(); }
+  rpcStep(pos, inU8) { return super.rpcStep(pos, inU8); }
+  rpcStepBatch(posStart, count, inU8) { return super.rpcStepBatch(posStart, count, inU8); }
+}
+export class BitNetTrunk4DO extends BitNetTrunkBaseDO {
+  constructor(c, e) { super(c, e, 4); }
+  rpcWarm() { return super.rpcWarm(); }
+  rpcStep(pos, inU8) { return super.rpcStep(pos, inU8); }
+  rpcStepBatch(posStart, count, inU8) { return super.rpcStepBatch(posStart, count, inU8); }
+}
 
 class BitNetHeadBaseDO extends DurableObject {
   constructor(ctx, env, shardIndex) {
@@ -352,7 +377,27 @@ class BitNetHeadBaseDO extends DurableObject {
   }
 }
 
-export class BitNetHead0DO extends BitNetHeadBaseDO { constructor(c, e) { super(c, e, 0); } }
-export class BitNetHead1DO extends BitNetHeadBaseDO { constructor(c, e) { super(c, e, 1); } }
-export class BitNetHead2DO extends BitNetHeadBaseDO { constructor(c, e) { super(c, e, 2); } }
-export class BitNetHead3DO extends BitNetHeadBaseDO { constructor(c, e) { super(c, e, 3); } }
+export class BitNetHead0DO extends BitNetHeadBaseDO {
+  constructor(c, e) { super(c, e, 0); }
+  rpcWarm() { return super.rpcWarm(); }
+  rpcEmbedBatch(ids) { return super.rpcEmbedBatch(ids); }
+  rpcLogits(xU8) { return super.rpcLogits(xU8); }
+}
+export class BitNetHead1DO extends BitNetHeadBaseDO {
+  constructor(c, e) { super(c, e, 1); }
+  rpcWarm() { return super.rpcWarm(); }
+  rpcEmbedBatch(ids) { return super.rpcEmbedBatch(ids); }
+  rpcLogits(xU8) { return super.rpcLogits(xU8); }
+}
+export class BitNetHead2DO extends BitNetHeadBaseDO {
+  constructor(c, e) { super(c, e, 2); }
+  rpcWarm() { return super.rpcWarm(); }
+  rpcEmbedBatch(ids) { return super.rpcEmbedBatch(ids); }
+  rpcLogits(xU8) { return super.rpcLogits(xU8); }
+}
+export class BitNetHead3DO extends BitNetHeadBaseDO {
+  constructor(c, e) { super(c, e, 3); }
+  rpcWarm() { return super.rpcWarm(); }
+  rpcEmbedBatch(ids) { return super.rpcEmbedBatch(ids); }
+  rpcLogits(xU8) { return super.rpcLogits(xU8); }
+}
