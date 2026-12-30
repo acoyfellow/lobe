@@ -99,6 +99,10 @@
       {
         "name": "LOBE_PAGER",
         "class_name": "LobePagerDO"
+      },
+      {
+        "name": "LOBE_JIT",
+        "class_name": "LobeJitDO"
       }
     ]
   },
@@ -131,6 +135,12 @@
       "tag": "v2",
       "new_sqlite_classes": [
         "LobePagerDO"
+      ]
+    },
+    {
+      "tag": "v3",
+      "new_sqlite_classes": [
+        "LobeJitDO"
       ]
     }
   ],

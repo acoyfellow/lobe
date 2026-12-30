@@ -1096,6 +1096,54 @@ export async function handleFetch(request, env, { getCoord, getPager = null }) {
         endpoint: "POST /v1/chat/completions { model: \"lobe:" + cart.slug + "\", cascade: \"tier0-ai\" }",
       }, { headers: cors });
     }
+    if (url.pathname === "/v1/jit/completions") {
+      if (request.method !== "POST") return Response.json({ ok: false, error: "Method not allowed" }, { status: 405, headers: { ...cors, allow: "POST, OPTIONS" } });
+      if (!getJit) return Response.json({ ok: false, error: "LOBE_JIT binding unavailable" }, { status: 503, headers: cors });
+      const body = await request.json().catch(() => ({}));
+      const rawModel = String(body?.model || "jit:prompt-guard");
+      const route = body?.route || rawModel.replace(/^jit:/, "") || "prompt-guard";
+      const msgs = Array.isArray(body?.messages) ? body.messages : [];
+      const lastUser = [...msgs].reverse().find((m) => m.role === "user")?.content || body?.prompt || "";
+      const out = await getJit(env, route).complete({
+        route,
+        prompt: String(lastUser),
+        labels: body?.labels,
+        rubric: body?.rubric,
+        compileAt: body?.compileAt,
+        tau: typeof body?.tau === "number" ? body.tau : undefined,
+        forceDeopt: !!body?.forceDeopt,
+      });
+      return Response.json({
+        id: "chatcmpl-jit-" + Date.now().toString(36),
+        object: "chat.completion",
+        created: Math.floor(Date.now() / 1000),
+        model: "jit:" + route,
+        choices: [{ index: 0, message: { role: "assistant", content: out.verdict }, finish_reason: "stop" }],
+        usage: { prompt_tokens: 0, completion_tokens: 1, total_tokens: 1 },
+        jit: out,
+      }, { headers: cors });
+    }
+    if (url.pathname === "/v1/jit/reset") {
+      if (request.method !== "POST") return Response.json({ ok: false, error: "Method not allowed" }, { status: 405, headers: { ...cors, allow: "POST, OPTIONS" } });
+      if (!getJit) return Response.json({ ok: false, error: "LOBE_JIT binding unavailable" }, { status: 503, headers: cors });
+      const body = await request.json().catch(() => ({}));
+      const route = String(body?.route || "prompt-guard");
+      return Response.json(await getJit(env, route).reset({ route, labels: body?.labels, rubric: body?.rubric, compileAt: body?.compileAt, tau: body?.tau }), { headers: cors });
+    }
+    if (url.pathname === "/v1/jit/status") {
+      if (!getJit) return Response.json({ ok: false, error: "LOBE_JIT binding unavailable" }, { status: 503, headers: cors });
+      const route = url.searchParams.get("route") || "prompt-guard";
+      return Response.json(await getJit(env, route).status(route), { headers: cors });
+    }
+    if (url.pathname === "/v1/jit/export") {
+      if (!getJit) return Response.json({ ok: false, error: "LOBE_JIT binding unavailable" }, { status: 503, headers: cors });
+      const route = url.searchParams.get("route") || "prompt-guard";
+      const out = await getJit(env, route).exportCrystal(route);
+      return Response.json(out, {
+        status: out.ok ? 200 : 404,
+        headers: { ...cors, ...(out.ok ? { "content-disposition": 'attachment; filename="' + route + '.lobe.json"' } : {}) },
+      });
+    }
     if (url.pathname === "/middleware.js") {
       return new Response("// Drop-in Cloudflare Worker Guardrail Middleware powered by 1.0 KiB Tier-0 .lobe + Workers AI fallback\n// Zero SDKs. Settles 67-88% of traffic in <10 ms ($1.31-$2.91/1M); escalates uncertain requests to Workers AI.\nexport async function lobeGuard(text, { cartridge = \"prompt-guard\", endpoint = \"https://lobe.customer0.dev\", tau = 0.8 } = {}) {\n  const res = await fetch(endpoint + \"/v1/chat/completions\", {\n    method: \"POST\",\n    headers: { \"content-type\": \"application/json\" },\n    body: JSON.stringify({\n      model: \"lobe:\" + cartridge,\n      messages: [{ role: \"user\", content: text }],\n      cascade: \"tier0-ai\",\n      tau,\n    }),\n  });\n  const data = await res.json();\n  const label = data.choices?.[0]?.message?.content || \"UNCLEAR\";\n  return { label, blocked: label === \"INJECTION\" || label === \"PII\" || label === \"DANGEROUS\", gpuUsed: !!data.lobe?.gpuUsed, wallMs: data.lobe?.wallMs ?? 0 };\n}\n\nexport default {\n  async fetch(request) {\n    const { prompt } = await request.json();\n    const [inj, pii] = await Promise.all([\n      lobeGuard(prompt, { cartridge: \"prompt-guard\" }),\n      lobeGuard(prompt, { cartridge: \"pii-guard\" }),\n    ]);\n    if (inj.blocked) return Response.json({ blocked: true, reason: \"prompt-injection\", ...inj }, { status: 403 });\n    if (pii.blocked) return Response.json({ blocked: true, reason: \"pii-detected\", ...pii }, { status: 403 });\n    return Response.json({ ok: true, checks: { inj, pii } });\n  },\n};\n", {
         headers: { ...cors, "content-type": "application/javascript; charset=utf-8", "cache-control": "public, max-age=300" },

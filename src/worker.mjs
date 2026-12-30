@@ -22,6 +22,10 @@ export {
 function getCoord(env) {
   return env.LFM_COORD.get(env.LFM_COORD.idFromName("lfm2-lobe-spine"));
 }
+function getJit(env, route = "default") {
+  const slug = String(route || "default").toLowerCase().replace(/[^a-z0-9._-]+/g, "-").slice(0, 64) || "default";
+  return env.LOBE_JIT.get(env.LOBE_JIT.idFromName("jit:" + slug));
+}
 function getPager(env, modelKey = "lfm2-1.2b") {
   const name = modelKey === "lfm2-700m" ? "lfm2-700m-1do-pager" : "lfm2-1do-pager";
   return env.LOBE_PAGER.get(env.LOBE_PAGER.idFromName(name));
@@ -29,6 +33,6 @@ function getPager(env, modelKey = "lfm2-1.2b") {
 
 export default {
   fetch(request, env) {
-    return handleFetch(request, env, { getCoord, getPager });
+    return handleFetch(request, env, { getCoord, getPager, getJit });
   },
 };
