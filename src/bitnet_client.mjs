@@ -1,6 +1,6 @@
 const D_MODEL = 2560;
-const MAX_SEQ = 128;
-const ROWS_PER_HEAD = 32064;
+const MAX_SEQ = 512;
+const ROWS_PER_HEAD = 64128;
 function r2Prefix(shardName) { return "swarm/bitnet-2b4t/" + shardName; }
 
 // --- Tokenizer & Coordinator Helpers (runs inside Router Worker — 0 extra Coord DO needed!) ---
@@ -86,8 +86,6 @@ function getHeads(env, sessionName = "bitnet-2b-spine") {
   return [
     env.BITNET_HEAD_0.get(env.BITNET_HEAD_0.idFromName(sessionName)),
     env.BITNET_HEAD_1.get(env.BITNET_HEAD_1.idFromName(sessionName)),
-    env.BITNET_HEAD_2.get(env.BITNET_HEAD_2.idFromName(sessionName)),
-    env.BITNET_HEAD_3.get(env.BITNET_HEAD_3.idFromName(sessionName)),
   ];
 }
 
@@ -103,7 +101,7 @@ export async function warmBitNetSpine(env, sessionName = "bitnet-2b-spine") {
   return {
     ok: true,
     model: "microsoft/bitnet-b1.58-2B-4T",
-    do_count: 9,
+    do_count: 7,
     trunks: results.slice(0, 5),
     heads: results.slice(5),
     vocab: tok.tokens.length,
@@ -121,7 +119,7 @@ export async function statusBitNetSpine(env, sessionName = "bitnet-2b-spine") {
   return {
     ok: true,
     model: "microsoft/bitnet-b1.58-2B-4T",
-    do_count: 9,
+    do_count: 7,
     trunks: results.slice(0, 5),
     heads: results.slice(5),
   };
@@ -129,7 +127,7 @@ export async function statusBitNetSpine(env, sessionName = "bitnet-2b-spine") {
 
 async function embedTokensBatch(heads, tokenIds) {
   // Group token IDs by head shard and fetch embeddings in parallel!
-  const byShard = [[], [], [], []];
+  const byShard = [[], []];
   for (let i = 0; i < tokenIds.length; i++) {
     const id = tokenIds[i];
     const shard = Math.floor(id / ROWS_PER_HEAD);
@@ -275,8 +273,10 @@ export async function generateBitNetSpine(env, {
   return {
     ok: true,
     model: "microsoft/bitnet-b1.58-2B-4T",
-    do_count: 9,
+    do_count: 7,
     wasm_simd_head: Boolean(headRes0[0]?.wasm_simd),
+    head_quant: "INT4_SIMD",
+    max_seq: MAX_SEQ,
     prompt_tokens: promptIds.length,
     generated_ids: genIds,
     text: tok.decodeIds(genIds),

@@ -9,8 +9,8 @@ const KV_DIM = 640;
 const N_HEADS = 20;
 const N_KV_HEADS = 5;
 const LAYERS_PER_TRUNK = 6;
-const MAX_SEQ = 128;
-const ROWS_PER_HEAD = 32064;
+const MAX_SEQ = 512;
+const ROWS_PER_HEAD = 64128;
 const EPS = 1e-5;
 const ROPE_THETA = 500000.0;
 
@@ -197,7 +197,7 @@ class BitNetHeadBaseDO extends DurableObject {
   async ensureLoaded() {
     if (this.ready) return;
     const t0 = Date.now();
-    const key = r2Prefix(`head_${this.shardIndex}.bin`);
+    const key = r2Prefix(`head_i4_${this.shardIndex}.bin`);
     const obj = await this.env.SHARDS.get(key);
     if (!obj) throw new Error(`Missing R2 shard: ${key}`);
     this.shardBytes = obj.size;
@@ -216,13 +216,13 @@ class BitNetHeadBaseDO extends DurableObject {
     // Stream output_norm + INT8 embeddings + f32 scales directly into Wasm linear memory (~80 MiB total RAM!)
     const normPtr = e.alloc(dModel * 4);
     await sr.readInto(new Uint8Array(e.memory.buffer, normPtr, dModel * 4), 0, dModel * 4);
-    const embBytes = this.rows * dModel + this.rows * 4;
+    const embBytes = this.rows * (dModel / 2) + this.rows * 4;
     const embPtr = e.alloc(embBytes);
     await sr.readInto(new Uint8Array(e.memory.buffer, embPtr, embBytes), 0, embBytes);
 
     const rc = e.init_model(
       this.rows, dModel, 0, N_HEADS, N_KV_HEADS, D_FF, 1,
-      EPS, ROPE_THETA, 1, 1, /*emb_is_f16=2 INT8*/ 2, 1, embPtr, normPtr
+      EPS, ROPE_THETA, 1, 1, /*emb_is_f16=3 INT4*/ 3, 1, embPtr, normPtr
     );
     if (rc !== 0) throw new Error(`head init_model failed: ${rc}`);
 
