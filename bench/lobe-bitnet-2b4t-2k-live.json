@@ -1,0 +1,53 @@
+{
+  "id": "lobe-bitnet-2b4t-2k-live",
+  "date": "2026-12-30",
+  "benchmark": "BitNet-b1.58-2B-4T 7-DO / 2048-ctx INT8 Per-Head KV Cache + True 4-Token TL1 GEMM Live on lobe.customer0.dev",
+  "wasm": {
+    "source": "acoyfellow/bitnet-wasm@09aa43b",
+    "bytes": 80114,
+    "imports": 0,
+    "sha256": "2421baaa7439a3b10bd41a3e716ea0ebad3ae0a7efd1c4dcfd3119c93b15b5f4"
+  },
+  "topology": {
+    "total_dos": 7,
+    "trunk_dos": 5,
+    "trunk_wasm_mem_mib": 117.56,
+    "head_dos": 2,
+    "head_wasm_mem_mib": 80,
+    "head_quant": "INT4_SIMD",
+    "kv_quant": "INT8_PER_HEAD",
+    "max_seq": 2048,
+    "context_multiplier_vs_baseline": "16x (128 -> 2048)",
+    "warm_wall_ms": 1442,
+    "ooms": 0
+  },
+  "results": {
+    "golden_france_standard": {
+      "parity": "8/8 exact",
+      "prompt_tokens": 20,
+      "prefill_ms": 878,
+      "prefill_speedup_vs_baseline": "2.70x (2375 -> 878 ms)",
+      "decode_ms": 1732,
+      "decode_tok_per_s": 4.04,
+      "avg_trunk_ms": 198.1,
+      "avg_head_ms": 49.3
+    },
+    "grounded_echo_speculative_k4": {
+      "parity": "15/15 exact",
+      "prompt_tokens": 29,
+      "prefill_ms": 1042,
+      "prefill_tok_per_s": 27.83,
+      "decode_ms": 2299,
+      "decode_tokens": 15,
+      "decode_tok_per_s": 6.09,
+      "spec_passes": 5,
+      "spec_drafted": 12,
+      "spec_accepted": 10,
+      "tokens_per_pass": 2.8,
+      "avg_trunk_ms_k4": 329.8,
+      "avg_head_ms_k4": 106.2
+    }
+  },
+  "sha256_basis": "sha256(JSON.stringify(doc_without_sha256))",
+  "sha256": "9539beba249923ad5622a88cf7885d41aca465316d8916e13ad6bdeba248591d"
+}
