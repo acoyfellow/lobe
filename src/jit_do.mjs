@@ -203,8 +203,7 @@ export class LobeJitDO extends DurableObject {
       d.stats.deoptReqs++;
       const teacher = await this.callTeacher(prompt);
       // Add observation (with extra weight = 2 copies so novel edge case is absorbed immediately!)
-      d.observations.push({ text: prompt, label: teacher.verdict });
-      d.observations.push({ text: prompt, label: teacher.verdict });
+      for (let k = 0; k < 4; k++) d.observations.push({ text: prompt, label: teacher.verdict });
       if (d.observations.length > 240) d.observations = d.observations.slice(-240);
       await this.compileCrystal();
       await this.save();
