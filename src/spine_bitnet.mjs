@@ -116,6 +116,8 @@ class BitNetTrunkBaseDO extends DurableObject {
       e.set_layer(l, an, asn, fn, fsn, wq, sq, wk, sk, wv, sv, wo, so, wg, sg, wu, su, wd, sd);
     }
 
+    this.batchCap = 16;
+    this.batchPtr = e.alloc(this.batchCap * dModel * 4);
     this.inst = inst;
     this.e = e;
     this.loadMs = Date.now() - t0;
@@ -163,12 +165,15 @@ class BitNetTrunkBaseDO extends DurableObject {
       const count = Number(url.searchParams.get("count") || 1);
       const inBuf = new Uint8Array(await request.arrayBuffer());
       const out = new Uint8Array(count * D_MODEL * 4);
-      const xPtr = this.e.get_x_ptr();
-      for (let i = 0; i < count; i++) {
-        const off = i * D_MODEL * 4;
-        new Uint8Array(this.e.memory.buffer, xPtr, D_MODEL * 4).set(inBuf.subarray(off, off + D_MODEL * 4));
-        this.e.forward_hidden(posStart + i);
-        out.set(new Uint8Array(this.e.memory.buffer, xPtr, D_MODEL * 4), off);
+      let done = 0;
+      while (done < count) {
+        const k = Math.min(this.batchCap, count - done);
+        const bytes = k * D_MODEL * 4;
+        const off = done * D_MODEL * 4;
+        new Uint8Array(this.e.memory.buffer, this.batchPtr, bytes).set(inBuf.subarray(off, off + bytes));
+        this.e.forward_hidden_batch(posStart + done, k, this.batchPtr);
+        out.set(new Uint8Array(this.e.memory.buffer, this.batchPtr, bytes), off);
+        done += k;
       }
       return new Response(out, { headers: { "content-type": "application/octet-stream" } });
     }
@@ -294,7 +299,6 @@ class BitNetHeadBaseDO extends DurableObject {
       const xF32 = new Float32Array(await request.arrayBuffer());
       const t0 = Date.now();
       const best = this.scoreLogits(xF32);
-      // Piggyback winning token embedding so next decode step skips the /embed DO RPC hop!
       const emb = this.embedLocal(best.id - this.rowStart);
       const u8 = new Uint8Array(emb.buffer);
       let bin = "";
@@ -302,6 +306,25 @@ class BitNetHeadBaseDO extends DurableObject {
         bin += String.fromCharCode(...u8.subarray(i, Math.min(u8.length, i + 4096)));
       }
       return Response.json({ ok: true, shard: this.shardIndex, wasm_simd: true, ms: Date.now() - t0, ...best, embed_b64: btoa(bin) });
+    }
+    if (url.pathname === "/logits_batch") {
+      await this.ensureLoaded();
+      const count = Number(url.searchParams.get("count") || 1);
+      const ab = await request.arrayBuffer();
+      const t0 = Date.now();
+      const results = [];
+      for (let k = 0; k < count; k++) {
+        const xF32 = new Float32Array(ab, k * D_MODEL * 4, D_MODEL);
+        const best = this.scoreLogits(xF32);
+        const emb = this.embedLocal(best.id - this.rowStart);
+        const u8 = new Uint8Array(emb.buffer);
+        let bin = "";
+        for (let i = 0; i < u8.length; i += 4096) {
+          bin += String.fromCharCode(...u8.subarray(i, Math.min(u8.length, i + 4096)));
+        }
+        results.push({ ...best, embed_b64: btoa(bin) });
+      }
+      return Response.json({ ok: true, shard: this.shardIndex, wasm_simd: true, ms: Date.now() - t0, results });
     }
     return Response.json({ ok: false, error: "not found" }, { status: 404 });
   }

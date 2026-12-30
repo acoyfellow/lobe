@@ -1161,6 +1161,8 @@ export async function handleFetch(request, env, { getCoord, getPager = null }) {
         prompt: body.prompt,
         maxTokens: Math.min(64, Number(body.maxTokens || body.max_tokens || 16)),
         rawPrompt: Boolean(body.rawPrompt),
+        speculate: Boolean(body.speculate),
+        specK: Math.min(8, Math.max(2, Number(body.specK || 4))),
         sessionName: body.session || "bitnet-2b-spine",
       }), { headers: cors });
     }

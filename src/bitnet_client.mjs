@@ -181,12 +181,35 @@ function applyHiddenCartridge(xBytes, cartridge) {
   return xBytes;
 }
 
+function lookupDraftTokens(history, maxDraft) {
+  if (maxDraft <= 0 || history.length < 2) return [];
+  const n = history.length;
+  for (let ngram = Math.min(3, n - 1); ngram >= 1; ngram--) {
+    for (let i = n - ngram - 1; i >= 0; i--) {
+      let match = true;
+      for (let j = 0; j < ngram; j++) {
+        if (history[i + j] !== history[n - ngram + j]) { match = false; break; }
+      }
+      if (match) {
+        const out = [];
+        for (let d = 0; d < maxDraft && i + ngram + d < n; d++) {
+          out.push(history[i + ngram + d]);
+        }
+        if (out.length > 0) return out;
+      }
+    }
+  }
+  return [];
+}
+
 export async function generateBitNetSpine(env, {
   prompt = "What is the capital of France? Answer in one short sentence.",
   maxTokens = 16,
   rawPrompt = false,
   wavefrontChunk = 4,
   cartridge = null,
+  speculate = false,
+  specK = 4,
   sessionName = "bitnet-2b-spine",
 } = {}) {
   const tok = await getTokenizer(env);
@@ -236,14 +259,97 @@ export async function generateBitNetSpine(env, {
   const prefillMs = Date.now() - tPrefill0;
 
   const genIds = [best.id];
+  const history = [...promptIds, best.id];
   let pos = promptIds.length;
   let trunkMsTotal = 0;
   let headMsTotal = 0;
+  let specPasses = 0;
+  let specDrafted = 0;
+  let specAccepted = 0;
 
-  // 2. Zero-embed-hop autoregressive decode loop (winning Head DO piggybacks next embedding!)
+  // 2. Autoregressive decode loop (with optional Lossless Prompt-Lookup Speculative Batch Verification!)
   const tDec0 = Date.now();
-  for (let g = 1; g < maxTokens; g++) {
+  while (genIds.length < maxTokens) {
     if (best.id === tok.eosId || pos >= MAX_SEQ) break;
+    const remBudget = Math.min(maxTokens - genIds.length, MAX_SEQ - pos);
+    const maxDraft = speculate ? Math.min(Math.max(1, specK - 1), remBudget - 1) : 0;
+    const drafts = maxDraft > 0 ? lookupDraftTokens(history, maxDraft) : [];
+
+    if (drafts.length > 0) {
+      // Speculative batch verification: run [best.id, ...drafts] in ONE forward_hidden_batch pass across 5 Trunks + 2 Heads!
+      specPasses++;
+      specDrafted += drafts.length;
+      const k = 1 + drafts.length;
+      const curEmb = best.embed_b64
+        ? b64ToBytes(best.embed_b64)
+        : new Uint8Array(await heads[Math.floor(best.id / ROWS_PER_HEAD)].fetch(`https://do/embed?id=${best.id}`).then((r) => r.arrayBuffer()));
+      const draftEmb = await embedTokensBatch(heads, drafts);
+      let batchX = new Uint8Array(k * D_MODEL * 4);
+      batchX.set(curEmb, 0);
+      batchX.set(draftEmb, D_MODEL * 4);
+
+      const tT0 = Date.now();
+      for (let s = 0; s < 5; s++) {
+        batchX = new Uint8Array(
+          await trunks[s].fetch(`https://do/step_batch?pos=${pos}&count=${k}`, { method: "POST", body: batchX }).then((r) => r.arrayBuffer())
+        );
+      }
+      if (cartridge) {
+        for (let i = 0; i < k; i++) {
+          applyHiddenCartridge(batchX.subarray(i * D_MODEL * 4, (i + 1) * D_MODEL * 4), cartridge);
+        }
+      }
+      trunkMsTotal += Date.now() - tT0;
+
+      const tH0 = Date.now();
+      const headBatches = await Promise.all(
+        heads.map((h) => h.fetch(`https://do/logits_batch?count=${k}`, { method: "POST", body: batchX }).then((r) => r.json()))
+      );
+      headMsTotal += Date.now() - tH0;
+
+      // Exact greedy verification across all k positions
+      const verified = [];
+      for (let i = 0; i < k; i++) {
+        let win = headBatches[0].results[i];
+        for (let h = 1; h < headBatches.length; h++) {
+          if (headBatches[h].results[i].logit > win.logit) win = headBatches[h].results[i];
+        }
+        verified.push(win);
+      }
+
+      let matched = 0;
+      for (let i = 0; i < drafts.length; i++) {
+        if (verified[i].id === drafts[i]) {
+          genIds.push(verified[i].id);
+          history.push(verified[i].id);
+          best = verified[i];
+          matched++;
+          specAccepted++;
+          pos++;
+          if (best.id === tok.eosId || genIds.length >= maxTokens) break;
+        } else {
+          // First mismatch: emit true greedy token verified[i], rewind pos so next step overwrites rejected KV slots!
+          genIds.push(verified[i].id);
+          history.push(verified[i].id);
+          best = verified[i];
+          pos++;
+          matched = -1;
+          break;
+        }
+      }
+      if (matched === drafts.length && best.id !== tok.eosId && genIds.length < maxTokens && pos < MAX_SEQ) {
+        // All drafts matched! Also collect the free bonus token verified[drafts.length]!
+        const bonus = verified[drafts.length];
+        genIds.push(bonus.id);
+        history.push(bonus.id);
+        best = bonus;
+        pos++;
+      }
+      continue;
+    }
+
+    // Standard single-token zero-embed-hop path
+    specPasses++;
     let xBuf = best.embed_b64
       ? b64ToBytes(best.embed_b64)
       : new Uint8Array(await heads[Math.floor(best.id / ROWS_PER_HEAD)].fetch(`https://do/embed?id=${best.id}`).then((r) => r.arrayBuffer()));
@@ -265,6 +371,7 @@ export async function generateBitNetSpine(env, {
 
     best = headRes.reduce((a, b) => (b.logit > a.logit ? b : a));
     genIds.push(best.id);
+    history.push(best.id);
     pos++;
   }
   const decodeMs = Date.now() - tDec0;
@@ -277,6 +384,11 @@ export async function generateBitNetSpine(env, {
     wasm_simd_head: Boolean(headRes0[0]?.wasm_simd),
     head_quant: "INT4_SIMD",
     max_seq: MAX_SEQ,
+    spec_enabled: Boolean(speculate),
+    spec_drafted: specDrafted,
+    spec_accepted: specAccepted,
+    spec_passes: specPasses,
+    tokens_per_pass: +(decodeSteps / Math.max(1, specPasses)).toFixed(2),
     prompt_tokens: promptIds.length,
     generated_ids: genIds,
     text: tok.decodeIds(genIds),
@@ -284,7 +396,7 @@ export async function generateBitNetSpine(env, {
     decode_ms: decodeMs,
     decode_tokens: genIds.length,
     decode_tok_per_s: +(decodeSteps / Math.max(0.001, decodeMs / 1000)).toFixed(2),
-    avg_trunk_ms: +(trunkMsTotal / decodeSteps).toFixed(1),
-    avg_head_ms: +(headMsTotal / decodeSteps).toFixed(1),
+    avg_trunk_ms: +(trunkMsTotal / Math.max(1, specPasses)).toFixed(1),
+    avg_head_ms: +(headMsTotal / Math.max(1, specPasses)).toFixed(1),
   };
 }
