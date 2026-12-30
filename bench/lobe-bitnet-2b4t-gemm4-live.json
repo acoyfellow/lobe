@@ -1,0 +1,50 @@
+{
+  "id": "lobe-bitnet-2b4t-gemm4-live",
+  "date": "2026-12-30",
+  "benchmark": "BitNet-b1.58-2B-4T 7-DO / 512-ctx True 4-Token TL1 GEMM + Speculative Verification Live on lobe.customer0.dev",
+  "wasm": {
+    "source": "acoyfellow/bitnet-wasm@a6710c0",
+    "bytes": 71839,
+    "imports": 0,
+    "sha256": "3b9cda0c55d515dd5934f22259ee90409da31d9a964efd573e2902a9881c09a1"
+  },
+  "topology": {
+    "total_dos": 7,
+    "trunk_dos": 5,
+    "head_dos": 2,
+    "head_quant": "INT4 SIMD",
+    "max_seq": 512,
+    "ooms": 0
+  },
+  "results": {
+    "golden_france_standard": {
+      "parity": "8/8 exact",
+      "prefill_ms": 1178,
+      "decode_ms": 1520,
+      "decode_tok_per_s": 4.61,
+      "avg_trunk_ms": 170.9,
+      "avg_head_ms": 46.3
+    },
+    "grounded_echo_speculative_k4": {
+      "parity": "15/15 exact",
+      "prompt_tokens": 29,
+      "prefill_ms": 1059,
+      "prefill_tok_per_s": 27.38,
+      "decode_ms": 2128,
+      "decode_tokens": 15,
+      "decode_tok_per_s": 6.58,
+      "spec_passes": 5,
+      "spec_drafted": 12,
+      "spec_accepted": 10,
+      "acceptance_pct": 83.3,
+      "tokens_per_pass": 2.8,
+      "avg_trunk_ms_k4": 310.4,
+      "avg_head_ms_k4": 100.4,
+      "vs_pre_gemm_k4_trunk": "514.8 ms -> 310.4 ms (1.66x faster)",
+      "vs_pre_gemm_spec_decode": "4.37 -> 6.58 tok/s (+50.6%)",
+      "vs_pre_gemm_prefill_29tok": "1910 ms -> 1035 ms (1.85x faster)"
+    }
+  },
+  "sha256_basis": "sha256(JSON.stringify(doc_without_sha256))",
+  "sha256": "8ec11dc49ba6003353ca73129bc90c50bffc1ff6494ed645d15ba52c19784e8f"
+}
