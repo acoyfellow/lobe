@@ -1148,12 +1148,12 @@ export async function handleFetch(request, env, { getCoord, getPager = null }) {
     }
     if (url.pathname === "/lobe-guard.mjs") {
       return new Response(LOBE_GUARD_MJS, {
-        headers: { "content-type": "application/javascript; charset=utf-8", "cache-control": "public, max-age=300", ...CORS },
+        headers: { "content-type": "application/javascript; charset=utf-8", "cache-control": "public, max-age=300", ...cors },
       });
     }
     if (url.pathname === "/middleware.js") {
       return new Response(WORKER_MIDDLEWARE_JS, {
-        headers: { "content-type": "application/javascript; charset=utf-8", "cache-control": "public, max-age=300", ...CORS },
+        headers: { "content-type": "application/javascript; charset=utf-8", "cache-control": "public, max-age=300", ...cors },
       });
     }
     if (url.pathname === "/v1/lobe/tier0/list") {
