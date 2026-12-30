@@ -294,7 +294,14 @@ class BitNetHeadBaseDO extends DurableObject {
       const xF32 = new Float32Array(await request.arrayBuffer());
       const t0 = Date.now();
       const best = this.scoreLogits(xF32);
-      return Response.json({ ok: true, shard: this.shardIndex, wasm_simd: true, ms: Date.now() - t0, ...best });
+      // Piggyback winning token embedding so next decode step skips the /embed DO RPC hop!
+      const emb = this.embedLocal(best.id - this.rowStart);
+      const u8 = new Uint8Array(emb.buffer);
+      let bin = "";
+      for (let i = 0; i < u8.length; i += 4096) {
+        bin += String.fromCharCode(...u8.subarray(i, Math.min(u8.length, i + 4096)));
+      }
+      return Response.json({ ok: true, shard: this.shardIndex, wasm_simd: true, ms: Date.now() - t0, ...best, embed_b64: btoa(bin) });
     }
     return Response.json({ ok: false, error: "not found" }, { status: 404 });
   }

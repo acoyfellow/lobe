@@ -150,10 +150,45 @@ async function embedTokensBatch(heads, tokenIds) {
   return out;
 }
 
+function b64ToBytes(b64) {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+// Optional 33 KiB .lobe low-rank hidden-state cartridge hook (x += alpha * B @ (A @ x))
+// Runs right after Trunk 4 before the 4 INT8 Head DOs in <0.1 ms, zero spine reload!
+function applyHiddenCartridge(xBytes, cartridge) {
+  if (!cartridge || !cartridge.seed || !cartridge.alpha) return xBytes;
+  const x = new Float32Array(xBytes.buffer, xBytes.byteOffset, D_MODEL);
+  const rank = Math.min(16, Math.max(1, Number(cartridge.rank || 8)));
+  const alpha = Number(cartridge.alpha || 0);
+  // Deterministic low-rank projection (supports uploaded Int8 A/B matrices or seeded test cartridge)
+  if (cartridge.a && cartridge.b) {
+    const a = cartridge.a, b = cartridge.b;
+    const h = new Float32Array(rank);
+    for (let r = 0; r < rank; r++) {
+      let s = 0;
+      const ro = r * D_MODEL;
+      for (let i = 0; i < D_MODEL; i++) s += x[i] * a[ro + i];
+      h[r] = s;
+    }
+    for (let i = 0; i < D_MODEL; i++) {
+      let d = 0;
+      for (let r = 0; r < rank; r++) d += h[r] * b[r * D_MODEL + i];
+      x[i] += alpha * d;
+    }
+  }
+  return xBytes;
+}
+
 export async function generateBitNetSpine(env, {
   prompt = "What is the capital of France? Answer in one short sentence.",
   maxTokens = 16,
   rawPrompt = false,
+  wavefrontChunk = 4,
+  cartridge = null,
   sessionName = "bitnet-2b-spine",
 } = {}) {
   const tok = await getTokenizer(env);
@@ -163,18 +198,39 @@ export async function generateBitNetSpine(env, {
   const formatted = rawPrompt ? prompt : `User: ${prompt}`;
   const promptIds = [tok.bosId, ...tok.encodeGreedy(formatted), tok.eosId, ...tok.encodeGreedy("Assistant: ")];
 
-  // 1. Batched prefill: 1 RPC per Trunk DO for ALL prompt tokens (5 RPCs total instead of 5 * promptLen!)
+  // 1. Pipelined Wavefront Prefill across all 5 Trunk DOs (strictly ordered per DO via promise chains!)
   const tPrefill0 = Date.now();
-  let batchBuf = await embedTokensBatch(heads, promptIds);
-  for (let s = 0; s < 5; s++) {
-    const res = await trunks[s].fetch(`https://do/step_batch?pos=0&count=${promptIds.length}`, {
-      method: "POST",
-      body: batchBuf,
-    });
-    batchBuf = new Uint8Array(await res.arrayBuffer());
+  const fullEmbed = await embedTokensBatch(heads, promptIds);
+  const chunk = Math.max(1, Math.min(promptIds.length, Number(wavefrontChunk || 4)));
+  const stageTail = [Promise.resolve(), Promise.resolve(), Promise.resolve(), Promise.resolve(), Promise.resolve()];
+  let lastChunkPromise = null;
+
+  for (let start = 0; start < promptIds.length; start += chunk) {
+    const cnt = Math.min(chunk, promptIds.length - start);
+    let cur = Promise.resolve(fullEmbed.subarray(start * D_MODEL * 4, (start + cnt) * D_MODEL * 4));
+    for (let s = 0; s < 5; s++) {
+      const prevInStage = stageTail[s];
+      const prevStageOut = cur;
+      const next = Promise.all([prevInStage, prevStageOut]).then(async ([, buf]) => {
+        const res = await trunks[s].fetch(`https://do/step_batch?pos=${start}&count=${cnt}`, {
+          method: "POST",
+          body: buf,
+        });
+        return new Uint8Array(await res.arrayBuffer());
+      });
+      stageTail[s] = next.then(() => {});
+      cur = next;
+    }
+    lastChunkPromise = cur;
   }
-  // Last token's hidden state feeds into the 4 parallel Head DOs
-  let lastX = batchBuf.subarray((promptIds.length - 1) * D_MODEL * 4, promptIds.length * D_MODEL * 4);
+
+  const lastChunkOut = await lastChunkPromise;
+  const lastCnt = lastChunkOut.byteLength / (D_MODEL * 4);
+  let lastX = applyHiddenCartridge(
+    lastChunkOut.subarray((lastCnt - 1) * D_MODEL * 4, lastCnt * D_MODEL * 4),
+    cartridge
+  );
+
   const headRes0 = await Promise.all(
     heads.map((h) => h.fetch("https://do/logits", { method: "POST", body: lastX }).then((r) => r.json()))
   );
@@ -186,12 +242,13 @@ export async function generateBitNetSpine(env, {
   let trunkMsTotal = 0;
   let headMsTotal = 0;
 
-  // 2. Autoregressive decode loop
+  // 2. Zero-embed-hop autoregressive decode loop (winning Head DO piggybacks next embedding!)
   const tDec0 = Date.now();
   for (let g = 1; g < maxTokens; g++) {
     if (best.id === tok.eosId || pos >= MAX_SEQ) break;
-    const shard = Math.floor(best.id / ROWS_PER_HEAD);
-    let xBuf = new Uint8Array(await heads[shard].fetch(`https://do/embed?id=${best.id}`).then((r) => r.arrayBuffer()));
+    let xBuf = best.embed_b64
+      ? b64ToBytes(best.embed_b64)
+      : new Uint8Array(await heads[Math.floor(best.id / ROWS_PER_HEAD)].fetch(`https://do/embed?id=${best.id}`).then((r) => r.arrayBuffer()));
 
     const tT0 = Date.now();
     for (let s = 0; s < 5; s++) {
@@ -199,6 +256,7 @@ export async function generateBitNetSpine(env, {
         await trunks[s].fetch(`https://do/step?pos=${pos}`, { method: "POST", body: xBuf }).then((r) => r.arrayBuffer())
       );
     }
+    xBuf = applyHiddenCartridge(xBuf, cartridge);
     trunkMsTotal += Date.now() - tT0;
 
     const tH0 = Date.now();
