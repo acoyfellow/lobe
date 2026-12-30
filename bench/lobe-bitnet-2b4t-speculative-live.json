@@ -1,0 +1,101 @@
+{
+  "id": "lobe-bitnet-2b4t-speculative-live",
+  "date": "2026-12-30",
+  "benchmark": "BitNet-b1.58-2B-4T 7-DO / 512-ctx Lossless Speculative Batch Verification (forward_hidden_batch, k=4) Live on lobe.customer0.dev",
+  "wasm": {
+    "source": "acoyfellow/bitnet-wasm@fce7357",
+    "bytes": 45518,
+    "imports": 0,
+    "sha256": "0509332478f2c1dbefe62713915a3004c94d6a79f0b58b044daf7b9396e721f3"
+  },
+  "topology": {
+    "total_dos": 7,
+    "trunk_dos": 5,
+    "trunk_wasm_mem_mib": 108.88,
+    "head_dos": 2,
+    "head_quant": "INT4 SIMD",
+    "max_seq": 512,
+    "ooms": 0
+  },
+  "comparisons": [
+    {
+      "name": "golden_france",
+      "prompt": "What is the capital of France? Answer in one short sentence.",
+      "parity": "8/8 exact",
+      "generated_ids": [
+        791,
+        6864,
+        315,
+        9822,
+        374,
+        12366,
+        13,
+        128009
+      ],
+      "standard": {
+        "passes": 7,
+        "tokens_per_pass": 1,
+        "decode_ms": 2089,
+        "decode_tok_per_s": 3.35,
+        "avg_trunk_ms": 245.6,
+        "avg_head_ms": 52.9
+      },
+      "speculative_k4": {
+        "passes": 5,
+        "drafted": 9,
+        "accepted": 3,
+        "tokens_per_pass": 1.4,
+        "decode_ms": 2632,
+        "decode_tok_per_s": 2.66,
+        "avg_trunk_ms": 422.4,
+        "avg_head_ms": 96.8
+      }
+    },
+    {
+      "name": "grounded_echo",
+      "prompt": "Repeat this exact sentence word for word: Cloudflare Workers let people ship tiny edge functions instead of full servers.",
+      "parity": "15/15 exact",
+      "generated_ids": [
+        16440,
+        32705,
+        36798,
+        1095,
+        1274,
+        8448,
+        13987,
+        6964,
+        5865,
+        4619,
+        315,
+        2539,
+        16692,
+        13,
+        128009
+      ],
+      "standard": {
+        "passes": 14,
+        "tokens_per_pass": 1,
+        "decode_ms": 4015,
+        "decode_tok_per_s": 3.49,
+        "avg_trunk_ms": 236.8,
+        "avg_head_ms": 50
+      },
+      "speculative_k4": {
+        "passes": 5,
+        "drafted": 12,
+        "accepted": 10,
+        "acceptance_pct": 83.3,
+        "tokens_per_pass": 2.8,
+        "decode_ms": 3204,
+        "decode_tok_per_s": 4.37,
+        "avg_trunk_ms": 514.8,
+        "avg_head_ms": 118.2,
+        "speedup_pct": 25.2,
+        "rpc_pass_reduction_pct": 64.3
+      }
+    }
+  ],
+  "next_bottleneck": "k=4 trunk pass is 2.17x k=1 (514.8 ms vs 236.8 ms) because forward_hidden_batch runs k sequential matvecs; true multi-vector TL1 GEMM (amortizing weight reads across k=4) will unlock ~2x further speedup.",
+  "sha256_basis": "sha256(JSON.stringify(doc_without_sha256))",
+  "sha256": "98fd60a3f8ac337fc1fd264b51e526ca820d91643213018cec80bf873f2e0a1d"
+}
