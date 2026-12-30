@@ -146,32 +146,6 @@ class BitNetTrunkBaseDO extends DurableObject {
         wasm_mem_mib: +(this.e.memory.buffer.byteLength / 1048576).toFixed(2),
       });
     }
-    if (url.pathname === "/chain") {
-      await this.ensureLoaded();
-      const pos = Number(url.searchParams.get("pos") || 0);
-      const session = url.searchParams.get("session") || "bitnet-2b-spine";
-      const inBuf = await request.arrayBuffer();
-      const xPtr = this.e.get_x_ptr();
-      new Uint8Array(this.e.memory.buffer, xPtr, D_MODEL * 4).set(new Uint8Array(inBuf));
-      this.e.forward_hidden(pos);
-      const out = new Uint8Array(D_MODEL * 4);
-      out.set(new Uint8Array(this.e.memory.buffer, xPtr, D_MODEL * 4));
-      const nextBinding = [
-        this.env.BITNET_TRUNK_1,
-        this.env.BITNET_TRUNK_2,
-        this.env.BITNET_TRUNK_3,
-        this.env.BITNET_TRUNK_4,
-        null,
-      ][this.shardIndex];
-      if (!nextBinding) {
-        return new Response(out, { headers: { "content-type": "application/octet-stream" } });
-      }
-      const nextDo = nextBinding.get(nextBinding.idFromName(session));
-      return nextDo.fetch(`https://do/chain?pos=${pos}&session=${encodeURIComponent(session)}`, {
-        method: "POST",
-        body: out,
-      });
-    }
     if (url.pathname === "/step") {
       await this.ensureLoaded();
       const pos = Number(url.searchParams.get("pos") || 0);

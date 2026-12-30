@@ -1,0 +1,107 @@
+{
+  "id": "lobe-bitnet-2b4t-9do-live",
+  "date": "2026-12-30",
+  "benchmark": "BitNet-b1.58-2B-4T 9-DO Spine Live Cloudflare Production Hillclimb (lobe.customer0.dev)",
+  "model": "microsoft/bitnet-b1.58-2B-4T (2.4B native 1.58-bit, 30 layers, 128,256 vocab)",
+  "wasm": {
+    "source": "acoyfellow/bitnet-wasm@57729b5",
+    "bytes": 35132,
+    "imports": 0,
+    "exports_used": [
+      "init_model",
+      "set_layer",
+      "forward_hidden",
+      "get_x_ptr",
+      "embed_token",
+      "project_hidden",
+      "sample_argmax"
+    ]
+  },
+  "topology": {
+    "total_dos": 9,
+    "previous_lfm2_1_2b_dos": 19,
+    "trunk_dos": 5,
+    "layers_per_trunk": 6,
+    "trunk_wasm_mem_mib": 104.75,
+    "head_dos": 4,
+    "vocab_rows_per_head": 32064,
+    "head_wasm_mem_mib": 79.75,
+    "head_quant": "INT8 SIMD (emb_is_f16=2)",
+    "ooms": 0
+  },
+  "golden_parity": {
+    "prompt": "What is the capital of France? Answer in one short sentence.",
+    "prompt_tokens": 20,
+    "expected_ids": [
+      791,
+      6864,
+      315,
+      9822,
+      374,
+      12366,
+      13,
+      128009
+    ],
+    "observed_ids": [
+      791,
+      6864,
+      315,
+      9822,
+      374,
+      12366,
+      13,
+      128009
+    ],
+    "observed_text": "The capital of France is Paris.<|eot_id|>",
+    "exact_match": "8/8"
+  },
+  "hillclimb": [
+    {
+      "step": "baseline",
+      "commit": "325ab9e",
+      "description": "Streaming R2->Wasm loader (0 OOMs), sequential prefill, separate /embed RPC",
+      "prefill_ms": 2375,
+      "decode_tok_per_s": 4.11,
+      "avg_trunk_ms": 197.7,
+      "avg_head_ms": 33.7,
+      "decision": "baseline"
+    },
+    {
+      "step": "0A+0B",
+      "commit": "cd3ced4",
+      "description": "Piggybacked winning embedding (0 /embed RPC hops) + 4-tok pipelined wavefront prefill + .lobe hidden cartridge hook",
+      "prefill_ms": 1183,
+      "decode_tok_per_s": 4.79,
+      "avg_trunk_ms": 174.4,
+      "avg_head_ms": 34.1,
+      "decision": "KEEP (+16.5% decode, 2.01x prefill)"
+    },
+    {
+      "step": "0C",
+      "commit": "f7f7bf4",
+      "description": "Native DO JS-RPC Uint8Array structured clone",
+      "prefill_ms": 1215,
+      "decode_tok_per_s": 4.29,
+      "avg_trunk_ms": 203.7,
+      "avg_head_ms": 29.1,
+      "decision": "REVERT (-10.4% vs binary fetch)"
+    },
+    {
+      "step": "0D",
+      "commit": "c3d6b93",
+      "description": "Direct DO-to-DO trunk chaining (Trunk0->1->2->3->4)",
+      "prefill_ms": 1254,
+      "decode_tok_per_s": 3.31,
+      "avg_trunk_ms": 265.6,
+      "avg_head_ms": 36.3,
+      "decision": "REVERT (-30.9% vs hub-and-spoke binary fetch)"
+    }
+  ],
+  "live_endpoints": {
+    "status": "https://lobe.customer0.dev/v1/bitnet/status",
+    "warm": "https://lobe.customer0.dev/v1/bitnet/warm",
+    "generate": "https://lobe.customer0.dev/v1/bitnet/generate"
+  },
+  "sha256_basis": "sha256(JSON.stringify(doc_without_sha256))",
+  "sha256": "300fe0f48f32de0a9dc83b2e3433fc2516fe563751ef4197cf9e469ce1fd9ec4"
+}

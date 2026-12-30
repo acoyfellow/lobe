@@ -251,12 +251,11 @@ export async function generateBitNetSpine(env, {
       : new Uint8Array(await heads[Math.floor(best.id / ROWS_PER_HEAD)].fetch(`https://do/embed?id=${best.id}`).then((r) => r.arrayBuffer()));
 
     const tT0 = Date.now();
-    xBuf = new Uint8Array(
-      await trunks[0].fetch(`https://do/chain?pos=${pos}&session=${encodeURIComponent(sessionName)}`, {
-        method: "POST",
-        body: xBuf,
-      }).then((r) => r.arrayBuffer())
-    );
+    for (let s = 0; s < 5; s++) {
+      xBuf = new Uint8Array(
+        await trunks[s].fetch(`https://do/step?pos=${pos}`, { method: "POST", body: xBuf }).then((r) => r.arrayBuffer())
+      );
+    }
     xBuf = applyHiddenCartridge(xBuf, cartridge);
     trunkMsTotal += Date.now() - tT0;
 
