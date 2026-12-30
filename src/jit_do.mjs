@@ -39,7 +39,7 @@ export class LobeJitDO extends DurableObject {
       if (saved) {
         this.data = saved;
       } else {
-        const preset = DEFAULT_RUBRICS[route] || null;
+        const preset = DEFAULT_RUBRICS[route] || DEFAULT_RUBRICS["prompt-guard"];
         this.data = {
           route,
           labels: labels || preset?.labels || ["BENIGN", "INJECTION"],
@@ -69,7 +69,7 @@ export class LobeJitDO extends DurableObject {
   }
 
   async reset({ route = "default", labels, rubric, compileAt = 12, tau = 0.75 } = {}) {
-    const preset = DEFAULT_RUBRICS[route] || null;
+    const preset = DEFAULT_RUBRICS[route] || DEFAULT_RUBRICS["prompt-guard"];
     this.data = {
       route,
       labels: labels || preset?.labels || ["BENIGN", "INJECTION"],
@@ -181,9 +181,9 @@ export class LobeJitDO extends DurableObject {
     const activeTau = typeof tau === "number" ? tau : d.tau;
 
     // Path 1: Warm JIT crystal exists -> try sub-millisecond edge execution first!
-    if (d.crystal && !forceDeopt) {
+    if (d.crystal) {
       const t0 = scoreTier0Cartridge(d.crystal, prompt, { tau: activeTau });
-      if (t0.hit) {
+      if (t0.hit && !forceDeopt) {
         d.stats.jitReqs++;
         await this.save();
         return {
