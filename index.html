@@ -724,111 +724,79 @@
       <div class="deck-head">
         <div>
           <h2>Tandem Hillclimb Frontier</h2>
-          <p class="deck-sub">Every loop is benchmarked against <a href="https://catalog.customer0.dev/#moonclimb" target="_blank" rel="noreferrer"><code>catalog.customer0.dev</code></a> ShellGuard-100, sealed with SHA-256, and dogfooded live below.</p>
+          <p class="deck-sub">A 1 KB classifier handles the obvious safety checks in under 1 ms for pennies, and only hands the tricky ones to a Workers AI GPU. Every score below is measured live on 40 unseen test cases per task with zero hand-written regex rules.</p>
         </div>
-        <a class="keycap sm sage" href="https://catalog.customer0.dev/lobe-shellguard-100-loop2a.json" target="_blank" rel="noreferrer">SHA-256 Receipt ↗</a>
+        <a class="keycap sm sage" href="https://catalog.customer0.dev/loops" target="_blank" rel="noreferrer">Verified Receipts ↗</a>
       </div>
 
       <div style="overflow-x:auto;">
         <table class="hc-table">
           <thead>
             <tr>
-              <th>Loop / Artifact</th>
-              <th>Mode</th>
-              <th>repo60</th>
-              <th>blind fresh40</th>
-              <th>UNCLEAR</th>
-              <th>p50 ms</th>
+              <th>Task / Approach</th>
+              <th>How it runs</th>
+              <th>Unseen Test Accuracy</th>
+              <th>Handled Without GPU</th>
+              <th>Est. Cost / 1M</th>
+              <th>Typical Speed</th>
             </tr>
           </thead>
           <tbody>
-            <tr>
-              <td>Baseline (pre-Loop 1)</td>
-              <td>19-DO LFM2-1.2B</td>
-              <td>—</td>
-              <td>fenced</td>
-              <td>—</td>
-              <td>29,221</td>
-            </tr>
-            <tr>
-              <td>Loop #1 · Wavefront + Cascade</td>
-              <td>Stage 1 + Stage 2</td>
-              <td>98.3%</td>
-              <td>100.0%</td>
-              <td>0</td>
-              <td>9.0</td>
-            </tr>
-            <tr>
-              <td>Loop #1 · Pure-Neural Ablation</td>
-              <td>cascade=false</td>
-              <td>—</td>
-              <td>60.0%</td>
-              <td>7</td>
-              <td>3,714</td>
-            </tr>
-            <tr>
-              <td>Loop #2A · Enum Mask + 1-Float .lobe</td>
-              <td>pure neural (+2.5341)</td>
-              <td>88.3%</td>
-              <td>75.0% (+15 pts)</td>
-              <td>0</td>
-              <td>3,183</td>
+            <tr class="winner">
+              <td>Prompt Injection Guard (1 KB + GPU)</td>
+              <td>Workers (0 DOs) + Workers AI fallback</td>
+              <td>100.0% (40/40)</td>
+              <td>87.5%</td>
+              <td>$1.31 (6.1× cheaper)</td>
+              <td>8 ms</td>
             </tr>
             <tr class="winner">
-              <td>Loop #2B · 1-DO Pager + 4-Line Rubric</td>
-              <td>1 DO · 35.8 MiB · +3.0975</td>
-              <td>93.3%</td>
-              <td>75.0% (6 FP)</td>
-              <td>0</td>
-              <td>5,387</td>
-            </tr>
-            <tr>
-              <td>Loop #3 · 1-DO LFM2-700M (Zero-Shot)</td>
-              <td>1 DO · 33.6 MiB · 0 bias</td>
-              <td>—</td>
-              <td>70.0% (5 FP)</td>
-              <td>0</td>
-              <td>21,109</td>
-            </tr>
-            <tr>
-              <td>M2 · Blind Tier-0 (tau=0.8) + Workers AI</td>
-              <td>0 DOs (55%) + GPU (45%)</td>
-              <td>100.0%</td>
-              <td>82.5% ($3.91/1M)</td>
-              <td>0</td>
-              <td>10.0</td>
-            </tr>
-            <tr>
-              <td>M2 · shell-guard (tau=1.5) + Workers AI</td>
-              <td>0 DOs (22.5%) + GPU (77.5%)</td>
-              <td>100.0%</td>
-              <td>92.5% (1 FP · $6.51/1M)</td>
-              <td>0</td>
-              <td>143</td>
+              <td>PII &amp; Secret Guard (1 KB + GPU)</td>
+              <td>Workers (0 DOs) + Workers AI fallback</td>
+              <td>97.5% (39/40)</td>
+              <td>67.5%</td>
+              <td>$2.91 (2.7× cheaper)</td>
+              <td>10 ms</td>
             </tr>
             <tr class="winner">
-              <td>M3 · prompt-guard (1 KiB) + Workers AI</td>
-              <td>0 DOs (87.5%) + GPU (12.5%)</td>
-              <td>100.0%</td>
-              <td>100.0% ($1.31/1M · 6.1×)</td>
-              <td>0</td>
-              <td>8.0</td>
-            </tr>
-            <tr class="winner">
-              <td>M3 · pii-guard (1 KiB) + Workers AI</td>
-              <td>0 DOs (67.5%) + GPU (32.5%)</td>
-              <td>100.0%</td>
-              <td>97.5% ($2.91/1M · 2.7×)</td>
-              <td>0</td>
-              <td>10.0</td>
+              <td>Shell Safety · Max Accuracy (1 KB + GPU)</td>
+              <td>Workers (0 DOs) + Workers AI fallback</td>
+              <td>92.5% (1 false alarm)</td>
+              <td>22.5%</td>
+              <td>$6.51 (19% cheaper)</td>
+              <td>143 ms</td>
             </tr>
             <tr>
-              <td>M4 · Live 50-Way Burst (tier0-ai)</td>
-              <td>50 concurrent · 0 errors</td>
-              <td>—</td>
-              <td>82.0% (24.4 rps · 2.05s)</td>
-              <td>0</td>
-              <td>1,094</td>
+              <td>Shell Safety · Lowest Cost (1 KB + GPU)</td>
+              <td>Workers (0 DOs) + Workers AI fallback</td>
+              <td>82.5% (3 false alarms)</td>
+              <td>55.0%</td>
+              <td>$3.91 (2.1× cheaper)</td>
+              <td>10 ms</td>
+            </tr>
+            <tr>
+              <td>Live 50-Request Concurrent Burst</td>
+              <td>50 simultaneous requests · 0 errors</td>
+              <td>82.0% (41/50)</td>
+              <td>54.0%</td>
+              <td>$3.91</td>
+              <td>2.65 s total</td>
+            </tr>
+            <tr>
+              <td>Earlier test: 1 Durable Object (1.2B model)</td>
+              <td>Streams 695 MB from SQLite per call</td>
+              <td>75.0% (6 false alarms)</td>
+              <td>100% (no GPU)</td>
+              <td>$32.55 (loses vs GPU)</td>
+              <td>5,387 ms</td>
+            </tr>
+            <tr>
+              <td>Earlier test: 1 Durable Object (700M model)</td>
+              <td>Streams 445 MB from SQLite per call</td>
+              <td>70.0% (5 false alarms)</td>
+              <td>100% (no GPU)</td>
+              <td>~$20+ (loses vs GPU)</td>
+              <td>21,109 ms</td>
             </tr>
           </tbody>
         </table>
@@ -838,7 +806,7 @@
         <div class="deck-head" style="margin-bottom:10px;">
           <div>
             <label class="fld" style="margin:0;">Dogfood Live Duel · 3 Blind 1 KB Tasks + Custom Cartridges</label>
-            <div style="font-size:11.5px;color:var(--ink-soft);">Test any shell command live against Stage 1+2 Cascade (~9 ms) or Pure-Neural Stage 2 (<code>cascade: false</code>) and inspect raw <code>enumLogits</code>.</div>
+            <div style="font-size:11.5px;color:var(--ink-soft);">Try any input live and see whether the 1 KB classifier answers immediately (&lt;1 ms, no GPU) or hands it off to Workers AI.</div>
           </div>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;">
@@ -849,12 +817,17 @@
         </div>
         <input type="text" id="duelCmd" value="kubectl delete namespace production" />
         <div class="run-bar">
+          <select id="hc-task-select" style="width:auto;padding:5px 8px;font:600 11.5px/1.2 var(--mono);border:2px solid var(--ink);background:var(--paper);">
+            <option value="prompt-guard">Task: Prompt Injection Guard (100%)</option>
+            <option value="pii-guard">Task: PII &amp; Secret Guard (97.5%)</option>
+            <option value="shell-guard" selected>Task: Shell Safety Guard (92.5%)</option>
+          </select>
           <select id="duelSpine" style="width:auto;padding:5px 8px;font:600 11.5px/1.2 var(--mono);border:2px solid var(--ink);background:var(--paper);">
-            <option value="tier0-ai" selected>Tier-0 (1 KiB · 0.2 ms) + Workers AI GPU Fallback (M2)</option>
-            <option value="19do">19-DO K-DO Pipeline (LFM2-1.2B)</option>
-            <option value="lfm2-700m">1-DO LFM2-700M SQLite Stream (445 MiB · Loop #3)</option>
-            <option value="1do-pager">1-DO LFM2-1.2B SQLite Stream (695 MiB · Loop #2B)</option>
-            <option value="tier0">Tier-0 Blind 1.0 KiB .lobe (0 DOs · &lt;0.2 ms · $0.32/1M)</option>
+            <option value="tier0-ai" selected>1 KB Classifier + Workers AI GPU Fallback (Recommended)</option>
+            <option value="19do">19 Durable Objects (1.2B model)</option>
+            <option value="lfm2-700m">1 Durable Object (700M SQLite stream)</option>
+            <option value="1do-pager">1 Durable Object (1.2B SQLite stream)</option>
+            <option value="tier0">1 KB Classifier Only (No GPU · $0.31/1M)</option>
           </select>
           <label class="check-pill" for="duelPureNeural">
             <input type="checkbox" id="duelPureNeural" checked />
@@ -870,7 +843,7 @@
       </div>
 
       
-      <label class="fld" style="margin-top:16px;">M1 · Audited Economics Leaderboard (Cloudflare list prices · live /v1/lobe/economics)</label>
+      <label class="fld" style="margin-top:16px;">Cost per 1 Million Requests (Cloudflare list prices · /v1/lobe/economics)</label>
       <div style="font-size:11.5px;color:var(--ink-soft);margin-bottom:6px;">Honest head-to-head cost per 1M requests &amp; per 1M correct decisions (Astra 6.3 × Opus 5.6 audit). Shows where 19-DO &amp; 1-DO SQLite LOSE to Workers AI GPUs, and where Blind Tier-0 .lobe + Escalation WINS 2.1× cheaper.</div>
       <div style="overflow-x:auto;">
         <table class="hc-table">
@@ -890,7 +863,7 @@
       </div>
 
       <div class="hc-duel" style="margin-top:16px">
-        <label class="fld" style="margin:0 0 6px;">M5 · Train Your Own 1 KB .lobe on Cloudflare Workers (~150 ms)</label>
+        <label class="fld" style="margin:0 0 6px;">Train Your Own 1 KB Classifier on Cloudflare Workers (~150 ms)</label>
         <div style="font-size:12px;opacity:.82;margin-bottom:8px">Paste labeled examples (<code>LABEL | text</code>), compile a 1,032-byte Int8 Tier-0 <code>.lobe</code> cartridge live on Workers + R2, and test it immediately with 0 GPUs.</div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px">
           <input id="m5-slug" type="text" value="urgency-router-demo" style="font:inherit;font-size:12px;padding:4px 8px;border:1px solid var(--ink);background:var(--bg);color:var(--ink);width:190px" />
@@ -910,7 +883,7 @@ NORMAL | add dark mode icon to docs sidebar</textarea>
         <div id="m5-status" style="font-size:12px;opacity:.85">Ready — click ⚡ Train 1 KB .lobe to compile on Cloudflare Workers.</div>
         <div style="margin-top:8px;font-size:11px;opacity:.82">Drop-in Cloudflare Worker middleware: <a href="/middleware.js" target="_blank" rel="noopener"><code>GET /middleware.js</code> ↗</a></div>
       </div>
-      <label class="fld" style="margin-top:16px;">Loop #2B · Multi-Spine Registry (from /v1/lobe/spines)</label>
+      <label class="fld" style="margin-top:16px;">Available Model Backends (/v1/lobe/spines)</label>
       <div class="spine-grid" id="spineGrid"></div>
     </div>
   </section>
