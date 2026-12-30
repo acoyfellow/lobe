@@ -1164,9 +1164,7 @@ export async function handleFetch(request, env, { getCoord, getPager = null }) {
         topology: "7 Durable Objects (5 TL1 Trunk DOs @ 2048-ctx INT8 KV + 2 INT4 SIMD Head DOs)",
         status_url: "https://lobe.customer0.dev/v1/bitnet/status",
         ui_url: "https://lobe.customer0.dev/",
-        example: {
-          curl: "curl -sS -X POST https://lobe.customer0.dev/v1/bitnet/generate -H 'content-type: application/json' -d '{"prompt":"What is the capital of France? Answer in one short sentence.","maxTokens":16,"speculate":true,"specK":4}'",
-        },
+        example: { curl: "curl -sS -X POST https://lobe.customer0.dev/v1/bitnet/generate -H 'content-type: application/json' -d '{\"prompt\":\"What is the capital of France? Answer in one short sentence.\",\"maxTokens\":16,\"speculate\":true,\"specK\":4}'" },
       }, { headers: cors });
     }
     if (url.pathname === "/v1/bitnet/generate" && request.method === "POST") {
