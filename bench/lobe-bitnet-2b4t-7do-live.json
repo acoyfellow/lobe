@@ -1,0 +1,95 @@
+{
+  "id": "lobe-bitnet-2b4t-7do-live",
+  "date": "2026-12-30",
+  "benchmark": "BitNet-b1.58-2B-4T 7-DO / 512-ctx Live Cloudflare Production Proof (lobe.customer0.dev)",
+  "model": "microsoft/bitnet-b1.58-2B-4T (2.4B native 1.58-bit, 30 layers, 128,256 vocab)",
+  "wasm": {
+    "source": "acoyfellow/bitnet-wasm@e75efec",
+    "bytes": 38195,
+    "imports": 0,
+    "sha256": "30d2721ff17145ee66dd38f9019aed8177b4c2f908f5375e5a7e98a9a346cb4c"
+  },
+  "topology": {
+    "total_dos": 7,
+    "previous_9do_bitnet": 9,
+    "previous_lfm2_1_2b_dos": 19,
+    "trunk_dos": 5,
+    "layers_per_trunk": 6,
+    "max_seq": 512,
+    "kv_cache_quant": "FP16",
+    "trunk_wasm_mem_mib": 108.69,
+    "head_dos": 2,
+    "vocab_rows_per_head": 64128,
+    "head_quant": "INT4 SIMD (emb_is_f16=3)",
+    "head_wasm_mem_mib": 80,
+    "ooms": 0
+  },
+  "golden_parity": {
+    "prompt": "What is the capital of France? Answer in one short sentence.",
+    "prompt_tokens": 20,
+    "expected_ids": [
+      791,
+      6864,
+      315,
+      9822,
+      374,
+      12366,
+      13,
+      128009
+    ],
+    "observed_ids": [
+      791,
+      6864,
+      315,
+      9822,
+      374,
+      12366,
+      13,
+      128009
+    ],
+    "observed_text": "The capital of France is Paris.<|eot_id|>",
+    "exact_match": "8/8"
+  },
+  "runs": [
+    {
+      "run": 1,
+      "prefill_ms": 1095,
+      "decode_ms": 1415,
+      "decode_tok_per_s": 4.95,
+      "avg_trunk_ms": 169.3,
+      "avg_head_ms": 32.9
+    },
+    {
+      "run": 2,
+      "prefill_ms": 1482,
+      "decode_ms": 1435,
+      "decode_tok_per_s": 4.88,
+      "avg_trunk_ms": 168.4,
+      "avg_head_ms": 36.6
+    },
+    {
+      "run": 3,
+      "prefill_ms": 1161,
+      "decode_ms": 1519,
+      "decode_tok_per_s": 4.61,
+      "avg_trunk_ms": 170.3,
+      "avg_head_ms": 46.7
+    }
+  ],
+  "best": {
+    "prefill_ms": 1095,
+    "decode_tok_per_s": 4.95,
+    "avg_trunk_ms": 169.3,
+    "avg_head_ms": 32.9,
+    "speedup_vs_baseline_prefill": "2.17x",
+    "speedup_vs_baseline_decode": "+20.4%",
+    "do_reduction_vs_lfm2": "19 -> 7 DOs (-63.2%)"
+  },
+  "live_endpoints": {
+    "status": "https://lobe.customer0.dev/v1/bitnet/status",
+    "warm": "https://lobe.customer0.dev/v1/bitnet/warm",
+    "generate": "https://lobe.customer0.dev/v1/bitnet/generate"
+  },
+  "sha256_basis": "sha256(JSON.stringify(doc_without_sha256))",
+  "sha256": "584a8bd6ebfe34e89b7b967e872f457da4721b58717bca31f9704a297233bb3e"
+}
