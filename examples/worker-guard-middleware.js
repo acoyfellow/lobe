@@ -1,6 +1,5 @@
 // Drop-in Self-Hosted Cloudflare Worker Middleware using lobe-guard (zero external API hops!)
 // Download module: curl -O https://lobe.customer0.dev/lobe-guard.mjs
-// Docs & live playground: https://catalog.customer0.dev/guard
 import { createGuard } from "./lobe-guard.mjs";
 
 export default {
