@@ -1,3 +1,4 @@
+import { LOBE_GUARD_MJS, WORKER_MIDDLEWARE_JS } from "./lobe_guard_bundle.mjs";
 import { SKILL_MD } from "./skill.mjs";
 import { inspectLobeBinary, sha256Hex, DEFAULT_SPINE, DEFAULT_SPINE_HASH } from "./lobe.mjs";
 import { runDeterministicCheck, normalizeVerifySpec } from "./verifier.mjs";
