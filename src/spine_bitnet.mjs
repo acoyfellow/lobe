@@ -9,7 +9,7 @@ const KV_DIM = 640;
 const N_HEADS = 20;
 const N_KV_HEADS = 5;
 const LAYERS_PER_TRUNK = 6;
-const MAX_SEQ = 512;
+const MAX_SEQ = 2048;
 const ROWS_PER_HEAD = 64128;
 const EPS = 1e-5;
 const ROPE_THETA = 500000.0;
@@ -81,6 +81,7 @@ class BitNetTrunkBaseDO extends DurableObject {
     const e = inst.exports;
     e.reset_heap();
 
+    if (typeof e.set_kv_quant === "function") e.set_kv_quant(1); // INT8 per-head KV cache -> 2048 ctx in 118.4 MiB!
     // vocab=0 -> zero embedding/logits allocation (104.75 MiB total Wasm RAM!)
     const rc = e.init_model(
       0, dModel, nLayers, N_HEADS, N_KV_HEADS, dFf, MAX_SEQ,

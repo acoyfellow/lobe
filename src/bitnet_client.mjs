@@ -1,5 +1,5 @@
 const D_MODEL = 2560;
-const MAX_SEQ = 512;
+const MAX_SEQ = 2048;
 const ROWS_PER_HEAD = 64128;
 function r2Prefix(shardName) { return "swarm/bitnet-2b4t/" + shardName; }
 
@@ -384,6 +384,7 @@ export async function generateBitNetSpine(env, {
     wasm_simd_head: Boolean(headRes0[0]?.wasm_simd),
     head_quant: "INT4_SIMD",
     max_seq: MAX_SEQ,
+    kv_quant: "INT8_PER_HEAD",
     spec_enabled: Boolean(speculate),
     spec_drafted: specDrafted,
     spec_accepted: specAccepted,
