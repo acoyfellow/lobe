@@ -348,7 +348,7 @@ test("M5 Middleware: GET /middleware.js serves drop-in Cloudflare Worker guardra
   const res = await handleFetch(new Request("https://lobe.customer0.dev/middleware.js"), env, { getCoord });
   assert.equal(res.status, 200);
   const txt = await res.text();
-  assert.match(txt, /export async function lobeGuard/);
+  assert.match(txt, /createGuard/);
   assert.match(txt, /cascade: "tier0-ai"/);
 });
 
