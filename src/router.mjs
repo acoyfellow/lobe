@@ -847,6 +847,7 @@ export async function seedBuiltinCartridges(env, coord) {
 }
 
 export async function handleFetch(request, env, { getCoord, getPager = null }) {
+  const getJit = arguments[2]?.getJit;
   const url = new URL(request.url);
   const colo = request.cf?.colo || "EDGE";
   const cors = {
