@@ -59,10 +59,33 @@ class BitNetTrunkBaseDO extends DurableObject {
     this.loadMs = 0;
     this.shardBytes = 0;
     this.ready = false;
+    this.loadPromise = null;
+    this.loadCount = 0;
+    this.leaseOwner = null;
+    this.leaseEpoch = 0;
+    this.leaseExpiresAt = 0;
+    this.epochLoaded = false;
+  }
+
+  async ensureEpochLoaded() {
+    if (this.epochLoaded) return;
+    const saved = await this.ctx.storage.get("lease_epoch");
+    if (typeof saved === "number" && saved > this.leaseEpoch) this.leaseEpoch = saved;
+    this.epochLoaded = true;
   }
 
   async ensureLoaded() {
     if (this.ready) return;
+    if (!this.loadPromise) {
+      this.loadPromise = this._loadOnce().catch((err) => {
+        this.loadPromise = null;
+        throw err;
+      });
+    }
+    return this.loadPromise;
+  }
+
+  async _loadOnce() {
     const t0 = Date.now();
     const key = r2Prefix(`trunk_${this.shardIndex}.bin`);
     const obj = await this.env.SHARDS.get(key);
@@ -122,7 +145,17 @@ class BitNetTrunkBaseDO extends DurableObject {
     this.inst = inst;
     this.e = e;
     this.loadMs = Date.now() - t0;
+    this.loadCount += 1;
     this.ready = true;
+  }
+
+  checkLease(request) {
+    const owner = request.headers.get("x-bitnet-lease");
+    const epoch = Number(request.headers.get("x-bitnet-epoch") || 0);
+    if (!owner || owner !== this.leaseOwner || epoch !== this.leaseEpoch || Date.now() >= this.leaseExpiresAt) {
+      return Response.json({ ok: false, error: "Invalid or expired BitNet lease" }, { status: 409 });
+    }
+    return null;
   }
 
   async fetch(request) {
@@ -135,9 +168,73 @@ class BitNetTrunkBaseDO extends DurableObject {
         layers: [this.shardIndex * LAYERS_PER_TRUNK, (this.shardIndex + 1) * LAYERS_PER_TRUNK - 1],
         ready: this.ready,
         load_ms: this.loadMs,
+        load_count: this.loadCount,
+        lease_active: Boolean(this.leaseOwner && Date.now() < this.leaseExpiresAt),
+        lease_epoch: this.leaseEpoch,
         shard_mib: +(this.shardBytes / 1048576).toFixed(2),
         wasm_mem_mib: this.e ? +(this.e.memory.buffer.byteLength / 1048576).toFixed(2) : 0,
       });
+    }
+    if (url.pathname === "/lease/acquire" && request.method === "POST") {
+      await this.ensureEpochLoaded();
+      const body = await request.json().catch(() => ({}));
+      const owner = String(body.owner || "");
+      if (!owner) return Response.json({ ok: false, error: "Missing owner" }, { status: 400 });
+      const ttlMs = Math.min(120000, Math.max(100, Number(body.ttlMs || 30000)));
+      const now = Date.now();
+      if (this.leaseOwner && now < this.leaseExpiresAt && this.leaseOwner !== owner) {
+        const retryAfter = Math.max(1, Math.ceil((this.leaseExpiresAt - now) / 1000));
+        return Response.json(
+          { ok: false, error: "BitNet spine busy", retry_after_s: retryAfter },
+          { status: 429, headers: { "retry-after": String(retryAfter) } }
+        );
+      }
+      const nextEpoch = this.leaseEpoch + 1;
+      await this.ctx.storage.put("lease_epoch", nextEpoch);
+      this.leaseEpoch = nextEpoch;
+      this.leaseOwner = owner;
+      this.leaseExpiresAt = Date.now() + ttlMs;
+      return Response.json({ ok: true, owner, epoch: this.leaseEpoch, expiresAt: this.leaseExpiresAt });
+    }
+    if (url.pathname === "/lease/stamp" && request.method === "POST") {
+      const body = await request.json().catch(() => ({}));
+      const owner = String(body.owner || "");
+      const epoch = Number(body.epoch || 0);
+      const expiresAt = Number(body.expiresAt || 0);
+      if (!owner || !Number.isInteger(epoch) || epoch <= 0) {
+        return Response.json({ ok: false, error: "Invalid stamp" }, { status: 400 });
+      }
+      if (epoch < this.leaseEpoch || (epoch === this.leaseEpoch && owner !== this.leaseOwner)) {
+        return Response.json(
+          { ok: false, error: "Stale lease stamp rejected", current_epoch: this.leaseEpoch },
+          { status: 409 }
+        );
+      }
+      this.leaseOwner = owner;
+      this.leaseEpoch = epoch;
+      this.leaseExpiresAt = expiresAt;
+      return Response.json({ ok: true, epoch: this.leaseEpoch });
+    }
+    if (url.pathname === "/lease/renew" && request.method === "POST") {
+      const body = await request.json().catch(() => ({}));
+      const owner = String(body.owner || "");
+      const epoch = Number(body.epoch || 0);
+      const ttlMs = Math.min(120000, Math.max(100, Number(body.ttlMs || 30000)));
+      const now = Date.now();
+      if (!owner || owner !== this.leaseOwner || epoch !== this.leaseEpoch || now >= this.leaseExpiresAt) {
+        return Response.json({ ok: false, error: "Lease renewal rejected (not current unexpired owner)" }, { status: 409 });
+      }
+      this.leaseExpiresAt = now + ttlMs;
+      return Response.json({ ok: true, owner, epoch: this.leaseEpoch, expiresAt: this.leaseExpiresAt });
+    }
+    if (url.pathname === "/lease/release" && request.method === "POST") {
+      const body = await request.json().catch(() => ({}));
+      const epoch = Number(body.epoch || 0);
+      if (body.owner && this.leaseOwner === body.owner && (!epoch || epoch === this.leaseEpoch)) {
+        this.leaseOwner = null;
+        this.leaseExpiresAt = 0;
+      }
+      return Response.json({ ok: true });
     }
     if (url.pathname === "/warm") {
       await this.ensureLoaded();
@@ -150,9 +247,13 @@ class BitNetTrunkBaseDO extends DurableObject {
       });
     }
     if (url.pathname === "/step") {
+      const preDenied = this.checkLease(request);
+      if (preDenied) return preDenied;
       await this.ensureLoaded();
       const pos = Number(url.searchParams.get("pos") || 0);
       const inBuf = await request.arrayBuffer();
+      const postDenied = this.checkLease(request);
+      if (postDenied) return postDenied;
       const xPtr = this.e.get_x_ptr();
       new Uint8Array(this.e.memory.buffer, xPtr, D_MODEL * 4).set(new Uint8Array(inBuf));
       this.e.forward_hidden(pos);
@@ -161,10 +262,14 @@ class BitNetTrunkBaseDO extends DurableObject {
       return new Response(out, { headers: { "content-type": "application/octet-stream" } });
     }
     if (url.pathname === "/step_batch") {
+      const preDenied = this.checkLease(request);
+      if (preDenied) return preDenied;
       await this.ensureLoaded();
       const posStart = Number(url.searchParams.get("pos") || 0);
       const count = Number(url.searchParams.get("count") || 1);
       const inBuf = new Uint8Array(await request.arrayBuffer());
+      const postDenied = this.checkLease(request);
+      if (postDenied) return postDenied;
       const out = new Uint8Array(count * D_MODEL * 4);
       let done = 0;
       while (done < count) {
@@ -198,10 +303,22 @@ class BitNetHeadBaseDO extends DurableObject {
     this.loadMs = 0;
     this.shardBytes = 0;
     this.ready = false;
+    this.loadPromise = null;
+    this.loadCount = 0;
   }
 
   async ensureLoaded() {
     if (this.ready) return;
+    if (!this.loadPromise) {
+      this.loadPromise = this._loadOnce().catch((err) => {
+        this.loadPromise = null;
+        throw err;
+      });
+    }
+    return this.loadPromise;
+  }
+
+  async _loadOnce() {
     const t0 = Date.now();
     const key = r2Prefix(`head_i4_${this.shardIndex}.bin`);
     const obj = await this.env.SHARDS.get(key);
@@ -234,6 +351,7 @@ class BitNetHeadBaseDO extends DurableObject {
 
     this.e = e;
     this.loadMs = Date.now() - t0;
+    this.loadCount += 1;
     this.ready = true;
   }
 
@@ -265,6 +383,7 @@ class BitNetHeadBaseDO extends DurableObject {
         wasm_simd: true,
         ready: this.ready,
         load_ms: this.loadMs,
+        load_count: this.loadCount,
         shard_mib: +(this.shardBytes / 1048576).toFixed(2),
         wasm_mem_mib: this.e ? +(this.e.memory.buffer.byteLength / 1048576).toFixed(2) : 0,
       });

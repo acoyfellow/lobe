@@ -1,4 +1,4 @@
-import { warmBitNetSpine, statusBitNetSpine, generateBitNetSpine } from "./bitnet_client.mjs";
+import { warmBitNetSpine, statusBitNetSpine, generateBitNetSpine, BitNetBusyError, BitNetLeaseError } from "./bitnet_client.mjs";
 import { LOBE_GUARD_MJS, WORKER_MIDDLEWARE_JS } from "./lobe_guard_bundle.mjs";
 import { SKILL_MD } from "./skill.mjs";
 import { inspectLobeBinary, sha256Hex, DEFAULT_SPINE, DEFAULT_SPINE_HASH } from "./lobe.mjs";
@@ -1148,12 +1148,10 @@ export async function handleFetch(request, env, { getCoord, getPager = null }) {
       });
     }
     if (url.pathname === "/v1/bitnet/status" && request.method === "GET") {
-      const session = url.searchParams.get("session") || "bitnet-2b-spine";
-      return Response.json(await statusBitNetSpine(env, session), { headers: cors });
+      return Response.json(await statusBitNetSpine(env), { headers: cors });
     }
     if (url.pathname === "/v1/bitnet/warm" && request.method === "POST") {
-      const body = await request.json().catch(() => ({}));
-      return Response.json(await warmBitNetSpine(env, body.session || "bitnet-2b-spine"), { headers: cors });
+      return Response.json(await warmBitNetSpine(env), { headers: cors });
     }
     if ((url.pathname === "/v1/bitnet/generate" || url.pathname === "/v1/bitnet/warm") && request.method === "GET") {
       return Response.json({
@@ -1169,14 +1167,29 @@ export async function handleFetch(request, env, { getCoord, getPager = null }) {
     }
     if (url.pathname === "/v1/bitnet/generate" && request.method === "POST") {
       const body = await request.json().catch(() => ({}));
-      return Response.json(await generateBitNetSpine(env, {
-        prompt: body.prompt,
-        maxTokens: Math.min(64, Number(body.maxTokens || body.max_tokens || 16)),
-        rawPrompt: Boolean(body.rawPrompt),
-        speculate: Boolean(body.speculate),
-        specK: Math.min(8, Math.max(2, Number(body.specK || 4))),
-        sessionName: body.session || "bitnet-2b-spine",
-      }), { headers: cors });
+      try {
+        return Response.json(await generateBitNetSpine(env, {
+          prompt: body.prompt,
+          maxTokens: body.maxTokens !== undefined ? body.maxTokens : body.max_tokens,
+          rawPrompt: Boolean(body.rawPrompt),
+          speculate: Boolean(body.speculate),
+          specK: Math.min(8, Math.max(2, Number(body.specK || 4))),
+        }), { headers: cors });
+      } catch (e) {
+        if (e instanceof RangeError) {
+          return Response.json({ ok: false, error: e.message }, { status: 400, headers: cors });
+        }
+        if (e instanceof BitNetBusyError) {
+          return Response.json(
+            { ok: false, error: e.message, retry_after_s: e.retryAfterSec },
+            { status: 429, headers: { ...cors, "retry-after": String(e.retryAfterSec) } }
+          );
+        }
+        if (e instanceof BitNetLeaseError) {
+          return Response.json({ ok: false, error: e.message }, { status: 409, headers: cors });
+        }
+        return Response.json({ ok: false, error: String(e?.message || e) }, { status: 500, headers: cors });
+      }
     }
     if (url.pathname === "/lobe-guard.mjs") {
       return new Response(LOBE_GUARD_MJS, {

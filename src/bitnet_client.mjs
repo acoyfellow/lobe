@@ -1,9 +1,55 @@
 const D_MODEL = 2560;
-const MAX_SEQ = 2048;
+export const MAX_SEQ = 2048;
+export const MAX_PROMPT_CHARS = 6144;
+export const FIXED_BITNET_SESSION = "bitnet-2b-spine";
 const ROWS_PER_HEAD = 64128;
 function r2Prefix(shardName) { return "swarm/bitnet-2b4t/" + shardName; }
 
 // --- Tokenizer & Coordinator Helpers (runs inside Router Worker — 0 extra Coord DO needed!) ---
+
+export class BitNetBusyError extends Error {
+  constructor(message, retryAfterSec = 1) {
+    super(message);
+    this.name = "BitNetBusyError";
+    this.retryAfterSec = Math.max(1, Number(retryAfterSec) || 1);
+  }
+}
+
+export class BitNetLeaseError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "BitNetLeaseError";
+  }
+}
+
+export function parseBitNetMaxTokens(raw) {
+  if (raw === undefined || raw === null) return 16;
+  let n;
+  if (typeof raw === "number") n = raw;
+  else if (typeof raw === "string" && /^\d+$/.test(raw.trim())) n = Number(raw.trim());
+  else n = NaN;
+  if (!Number.isInteger(n) || n < 1 || n > 64) {
+    throw new RangeError(`maxTokens must be an integer between 1 and 64 (got ${JSON.stringify(raw)})`);
+  }
+  return n;
+}
+
+export function validateBitNetPrompt(prompt) {
+  if (typeof prompt !== "string" || prompt.length === 0) {
+    throw new RangeError("Prompt must be a non-empty string");
+  }
+  if (prompt.length > MAX_PROMPT_CHARS) {
+    throw new RangeError(`Prompt too long (${prompt.length} chars > max ${MAX_PROMPT_CHARS})`);
+  }
+}
+
+export function validateBitNetTokenBudget(promptTokenCount, maxTokens) {
+  const maxPromptTokens = MAX_SEQ - maxTokens;
+  if (promptTokenCount > maxPromptTokens) {
+    throw new RangeError(`Encoded prompt too long (${promptTokenCount} tokens > max ${maxPromptTokens} for max_seq=${MAX_SEQ}, maxTokens=${maxTokens})`);
+  }
+}
+
 let cachedTok = null;
 
 async function getTokenizer(env) {
@@ -72,27 +118,96 @@ async function getTokenizer(env) {
   return cachedTok;
 }
 
-function getTrunks(env, sessionName = "bitnet-2b-spine") {
+function getTrunks(env) {
   return [
-    env.BITNET_TRUNK_0.get(env.BITNET_TRUNK_0.idFromName(sessionName)),
-    env.BITNET_TRUNK_1.get(env.BITNET_TRUNK_1.idFromName(sessionName)),
-    env.BITNET_TRUNK_2.get(env.BITNET_TRUNK_2.idFromName(sessionName)),
-    env.BITNET_TRUNK_3.get(env.BITNET_TRUNK_3.idFromName(sessionName)),
-    env.BITNET_TRUNK_4.get(env.BITNET_TRUNK_4.idFromName(sessionName)),
+    env.BITNET_TRUNK_0.get(env.BITNET_TRUNK_0.idFromName(FIXED_BITNET_SESSION)),
+    env.BITNET_TRUNK_1.get(env.BITNET_TRUNK_1.idFromName(FIXED_BITNET_SESSION)),
+    env.BITNET_TRUNK_2.get(env.BITNET_TRUNK_2.idFromName(FIXED_BITNET_SESSION)),
+    env.BITNET_TRUNK_3.get(env.BITNET_TRUNK_3.idFromName(FIXED_BITNET_SESSION)),
+    env.BITNET_TRUNK_4.get(env.BITNET_TRUNK_4.idFromName(FIXED_BITNET_SESSION)),
   ];
 }
 
-function getHeads(env, sessionName = "bitnet-2b-spine") {
+function getHeads(env) {
   return [
-    env.BITNET_HEAD_0.get(env.BITNET_HEAD_0.idFromName(sessionName)),
-    env.BITNET_HEAD_1.get(env.BITNET_HEAD_1.idFromName(sessionName)),
+    env.BITNET_HEAD_0.get(env.BITNET_HEAD_0.idFromName(FIXED_BITNET_SESSION)),
+    env.BITNET_HEAD_1.get(env.BITNET_HEAD_1.idFromName(FIXED_BITNET_SESSION)),
   ];
 }
 
-export async function warmBitNetSpine(env, sessionName = "bitnet-2b-spine") {
+export async function acquireSpineLease(trunks, owner, ttlMs = 30000) {
+  const res = await trunks[0].fetch("https://do/lease/acquire", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ owner, ttlMs }),
+  });
+  if (res.status === 429) {
+    const retryAfter = Number(res.headers.get("retry-after") || 1);
+    throw new BitNetBusyError("BitNet spine busy; retry later", retryAfter);
+  }
+  if (!res.ok) throw new Error(`Lease acquire failed (${res.status})`);
+  const { epoch, expiresAt } = await res.json();
+  try {
+    const stampResults = await Promise.all(trunks.slice(1).map((t) =>
+      t.fetch("https://do/lease/stamp", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ owner, epoch, expiresAt }),
+      })
+    ));
+    for (let i = 0; i < stampResults.length; i++) {
+      if (!stampResults[i].ok) {
+        throw new BitNetLeaseError(`Lease stamp failed on trunk ${i + 1} (${stampResults[i].status})`);
+      }
+    }
+  } catch (err) {
+    await releaseSpineLease(trunks, owner, epoch);
+    throw err;
+  }
+  return { owner, epoch, expiresAt };
+}
+
+export async function renewSpineLease(trunks, owner, epoch, ttlMs = 30000) {
+  const results = await Promise.all(trunks.map((t) =>
+    t.fetch("https://do/lease/renew", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ owner, epoch, ttlMs }),
+    })
+  ));
+  for (let i = 0; i < results.length; i++) {
+    if (!results[i].ok) {
+      throw new BitNetLeaseError(`Lease renew failed on trunk ${i} (${results[i].status})`);
+    }
+  }
+  return Date.now() + ttlMs;
+}
+
+export async function releaseSpineLease(trunks, owner, epoch = 0) {
+  await Promise.allSettled(trunks.map((t) =>
+    t.fetch("https://do/lease/release", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ owner, epoch }),
+    })
+  ));
+}
+
+async function trunkStepFetch(trunk, url, body, leaseOwner, leaseEpoch) {
+  const res = await trunk.fetch(url, {
+    method: "POST",
+    headers: { "x-bitnet-lease": leaseOwner, "x-bitnet-epoch": String(leaseEpoch) },
+    body,
+  });
+  if (res.status === 409) throw new BitNetLeaseError("BitNet lease rejected or expired");
+  if (!res.ok) throw new Error(`Trunk step failed (${res.status})`);
+  return res.arrayBuffer();
+}
+
+export async function warmBitNetSpine(env) {
   const t0 = Date.now();
-  const trunks = getTrunks(env, sessionName);
-  const heads = getHeads(env, sessionName);
+  const trunks = getTrunks(env);
+  const heads = getHeads(env);
   const [tok, ...results] = await Promise.all([
     getTokenizer(env),
     ...trunks.map((d) => d.fetch("https://do/warm", { method: "POST" }).then((r) => r.json())),
@@ -109,9 +224,9 @@ export async function warmBitNetSpine(env, sessionName = "bitnet-2b-spine") {
   };
 }
 
-export async function statusBitNetSpine(env, sessionName = "bitnet-2b-spine") {
-  const trunks = getTrunks(env, sessionName);
-  const heads = getHeads(env, sessionName);
+export async function statusBitNetSpine(env) {
+  const trunks = getTrunks(env);
+  const heads = getHeads(env);
   const results = await Promise.all([
     ...trunks.map((d) => d.fetch("https://do/status").then((r) => r.json())),
     ...heads.map((d) => d.fetch("https://do/status").then((r) => r.json())),
@@ -210,14 +325,29 @@ export async function generateBitNetSpine(env, {
   cartridge = null,
   speculate = false,
   specK = 4,
-  sessionName = "bitnet-2b-spine",
+  leaseTtlMs = 30000,
 } = {}) {
+  const safeMaxTokens = parseBitNetMaxTokens(maxTokens);
+  validateBitNetPrompt(prompt);
   const tok = await getTokenizer(env);
-  const trunks = getTrunks(env, sessionName);
-  const heads = getHeads(env, sessionName);
-
   const formatted = rawPrompt ? prompt : `User: ${prompt}`;
   const promptIds = [tok.bosId, ...tok.encodeGreedy(formatted), tok.eosId, ...tok.encodeGreedy("Assistant: ")];
+  validateBitNetTokenBudget(promptIds.length, safeMaxTokens);
+  maxTokens = safeMaxTokens;
+
+  const trunks = getTrunks(env);
+  const heads = getHeads(env);
+  const leaseOwner = crypto.randomUUID();
+  const lease = await acquireSpineLease(trunks, leaseOwner, leaseTtlMs);
+  const leaseEpoch = lease.epoch;
+  let nextRenewAt = Date.now() + Math.max(50, Math.floor(leaseTtlMs / 2));
+  const maybeRenew = async () => {
+    if (Date.now() >= nextRenewAt) {
+      await renewSpineLease(trunks, leaseOwner, leaseEpoch, leaseTtlMs);
+      nextRenewAt = Date.now() + Math.max(50, Math.floor(leaseTtlMs / 2));
+    }
+  };
+  try {
 
   // 1. Pipelined Wavefront Prefill across all 5 Trunk DOs (strictly ordered per DO via promise chains!)
   const tPrefill0 = Date.now();
@@ -227,17 +357,15 @@ export async function generateBitNetSpine(env, {
   let lastChunkPromise = null;
 
   for (let start = 0; start < promptIds.length; start += chunk) {
+    await maybeRenew();
     const cnt = Math.min(chunk, promptIds.length - start);
     let cur = Promise.resolve(fullEmbed.subarray(start * D_MODEL * 4, (start + cnt) * D_MODEL * 4));
     for (let s = 0; s < 5; s++) {
       const prevInStage = stageTail[s];
       const prevStageOut = cur;
       const next = Promise.all([prevInStage, prevStageOut]).then(async ([, buf]) => {
-        const res = await trunks[s].fetch(`https://do/step_batch?pos=${start}&count=${cnt}`, {
-          method: "POST",
-          body: buf,
-        });
-        return new Uint8Array(await res.arrayBuffer());
+        await maybeRenew();
+        return new Uint8Array(await trunkStepFetch(trunks[s], `https://do/step_batch?pos=${start}&count=${cnt}`, buf, leaseOwner, leaseEpoch));
       });
       stageTail[s] = next.then(() => {});
       cur = next;
@@ -270,6 +398,7 @@ export async function generateBitNetSpine(env, {
   // 2. Autoregressive decode loop (with optional Lossless Prompt-Lookup Speculative Batch Verification!)
   const tDec0 = Date.now();
   while (genIds.length < maxTokens) {
+    await maybeRenew();
     if (best.id === tok.eosId || pos >= MAX_SEQ) break;
     const remBudget = Math.min(maxTokens - genIds.length, MAX_SEQ - pos);
     const maxDraft = speculate ? Math.min(Math.max(1, specK - 1), remBudget - 1) : 0;
@@ -291,7 +420,7 @@ export async function generateBitNetSpine(env, {
       const tT0 = Date.now();
       for (let s = 0; s < 5; s++) {
         batchX = new Uint8Array(
-          await trunks[s].fetch(`https://do/step_batch?pos=${pos}&count=${k}`, { method: "POST", body: batchX }).then((r) => r.arrayBuffer())
+          await trunkStepFetch(trunks[s], `https://do/step_batch?pos=${pos}&count=${k}`, batchX, leaseOwner, leaseEpoch)
         );
       }
       if (cartridge) {
@@ -357,7 +486,7 @@ export async function generateBitNetSpine(env, {
     const tT0 = Date.now();
     for (let s = 0; s < 5; s++) {
       xBuf = new Uint8Array(
-        await trunks[s].fetch(`https://do/step?pos=${pos}`, { method: "POST", body: xBuf }).then((r) => r.arrayBuffer())
+        await trunkStepFetch(trunks[s], `https://do/step?pos=${pos}`, xBuf, leaseOwner, leaseEpoch)
       );
     }
     xBuf = applyHiddenCartridge(xBuf, cartridge);
@@ -400,4 +529,7 @@ export async function generateBitNetSpine(env, {
     avg_trunk_ms: +(trunkMsTotal / Math.max(1, specPasses)).toFixed(1),
     avg_head_ms: +(headMsTotal / Math.max(1, specPasses)).toFixed(1),
   };
+  } finally {
+    await releaseSpineLease(trunks, leaseOwner, leaseEpoch);
+  }
 }
