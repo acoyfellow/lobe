@@ -73,7 +73,8 @@ test("GET /api/cosm serves the wire, ?format=osc frames it, other methods get 40
   assert.equal(res.status, 200);
   assert.equal(res.headers.get("content-type"), "text/plain; charset=utf-8");
   assert.equal(res.headers.get("cache-control"), "no-store");
-  assert.equal(res.headers.get("access-control-allow-origin"), "*");
+  assert.equal(res.headers.get("access-control-allow-origin"), null);
+  assert.equal(res.headers.get("vary"), "Origin");
   assert.equal(await res.text(), LIVE_WIRE);
   assert.equal(await (await get("?format=osc")).text(), `\x1b]9999;${LIVE_WIRE}\x07`);
   assert.equal((await get("", { method: "POST" })).status, 405);

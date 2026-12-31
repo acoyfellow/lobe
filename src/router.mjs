@@ -848,16 +848,32 @@ export async function seedBuiltinCartridges(env, coord) {
   return { ok: true, seeded: minted.length, minted, totalBuiltins: BUILTIN_CARTRIDGES.length };
 }
 
+export const ALLOWED_CORS_ORIGINS = new Set([
+  "https://lobe.customer0.dev",
+  "https://catalog.customer0.dev",
+  "http://localhost:8787",
+  "http://127.0.0.1:8787",
+]);
+
+export function buildCorsHeaders(request) {
+  const origin = request.headers.get("origin");
+  const base = {
+    "access-control-allow-methods": "GET, POST, OPTIONS",
+    "access-control-allow-headers": "content-type, authorization, mcp-session-id, mcp-protocol-version",
+    "x-content-type-options": "nosniff",
+    "vary": "Origin",
+  };
+  if (origin && ALLOWED_CORS_ORIGINS.has(origin)) {
+    base["access-control-allow-origin"] = origin;
+  }
+  return base;
+}
+
 export async function handleFetch(request, env, { getCoord, getPager = null }) {
   const getJit = arguments[2]?.getJit;
   const url = new URL(request.url);
   const colo = request.cf?.colo || "EDGE";
-  const cors = {
-    "access-control-allow-origin": "*",
-    "access-control-allow-methods": "GET, POST, OPTIONS",
-    "access-control-allow-headers": "content-type, authorization, mcp-session-id, mcp-protocol-version",
-    "x-content-type-options": "nosniff",
-  };
+  const cors = buildCorsHeaders(request);
 
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
 
@@ -888,12 +904,12 @@ export async function handleFetch(request, env, { getCoord, getPager = null }) {
   }
   if (url.pathname === "/SKILL.md" || url.pathname === "/skill.md") {
     return new Response(SKILL_MD, {
-      headers: { "content-type": "text/markdown; charset=utf-8", "cache-control": "public, max-age=300", "access-control-allow-origin": "*" },
+      headers: { "content-type": "text/markdown; charset=utf-8", "cache-control": "public, max-age=300", ...cors },
     });
   }
   if (url.pathname === "/llms.txt") {
     return new Response(LLMS_TXT, {
-      headers: { "content-type": "text/plain; charset=utf-8", "access-control-allow-origin": "*" },
+      headers: { "content-type": "text/plain; charset=utf-8", ...cors },
     });
   }
 

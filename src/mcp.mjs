@@ -207,12 +207,21 @@ async function handleSingleRpc(msg, handlers) {
   return jsonRpcErr(id, -32601, `Method not found: ${method}`);
 }
 
+const MCP_ALLOWED_ORIGINS = new Set([
+  "https://lobe.customer0.dev",
+  "https://catalog.customer0.dev",
+  "http://localhost:8787",
+  "http://127.0.0.1:8787",
+]);
+
 export async function handleMcpRequest(request, handlers) {
+  const origin = request.headers.get("origin");
   const headers = {
-    "access-control-allow-origin": "*",
+    ...(origin && MCP_ALLOWED_ORIGINS.has(origin) ? { "access-control-allow-origin": origin } : {}),
     "access-control-allow-methods": "GET, POST, OPTIONS",
     "access-control-allow-headers": "content-type, authorization, mcp-session-id, mcp-protocol-version",
     "mcp-protocol-version": MCP_PROTOCOL_VERSION,
+    "vary": "Origin",
   };
 
   if (request.method === "GET") {

@@ -1,3 +1,4 @@
+import { buildCorsHeaders } from "../src/router.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -42,4 +43,23 @@ test("checkBitNetAuth fails closed when BITNET_API_TOKEN is unset and rejects mi
   assert.equal(checkBitNetAuth(reqNoAuth, { BITNET_API_TOKEN: "live-secret" })?.status, 401);
   assert.equal(checkBitNetAuth(reqWrong, { BITNET_API_TOKEN: "live-secret" })?.status, 401);
   assert.equal(checkBitNetAuth(reqGood, { BITNET_API_TOKEN: "live-secret" }), null);
+});
+
+test("CORS uses explicit origin allowlist (never wildcard *)", () => {
+  const allowed = buildCorsHeaders(new Request("https://lobe.customer0.dev/v1/bitnet/generate", {
+    headers: { origin: "https://lobe.customer0.dev" },
+  }));
+  assert.equal(allowed["access-control-allow-origin"], "https://lobe.customer0.dev");
+  assert.equal(allowed.vary, "Origin");
+
+  const catalog = buildCorsHeaders(new Request("https://lobe.customer0.dev/v1/bitnet/generate", {
+    headers: { origin: "https://catalog.customer0.dev" },
+  }));
+  assert.equal(catalog["access-control-allow-origin"], "https://catalog.customer0.dev");
+
+  const evil = buildCorsHeaders(new Request("https://lobe.customer0.dev/v1/bitnet/generate", {
+    headers: { origin: "https://evil.example" },
+  }));
+  assert.equal(evil["access-control-allow-origin"], undefined);
+  assert.equal(evil.vary, "Origin");
 });
