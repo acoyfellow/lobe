@@ -75,72 +75,43 @@ export function validateBitNetTokenBudget(promptTokenCount, maxTokens) {
   }
 }
 
-let cachedTok = null;
-
-async function getTokenizer(env) {
-  if (cachedTok) return cachedTok;
-  const obj = await env.SHARDS.get(r2Prefix("tokenizer.json"));
-  if (!obj) throw new Error("Missing R2 tokenizer.json");
-  const data = await obj.json();
-  const tokToId = new Map();
-  for (let i = 0; i < data.tokens.length; i++) tokToId.set(data.tokens[i], i);
-
-  // Byte-level GPT-2 / Llama-3 unicode maps
-  const bs = [];
-  for (let b = 33; b <= 126; b++) bs.push(b);
-  for (let b = 161; b <= 172; b++) bs.push(b);
-  for (let b = 174; b <= 255; b++) bs.push(b);
-  const cs = bs.slice();
-  let n = 0;
-  for (let b = 0; b < 256; b++) {
-    if (!bs.includes(b)) { bs.push(b); cs.push(256 + n++); }
+function getTokenizerService(env) {
+  if (!env?.BITNET_TOKENIZER) {
+    throw new Error("Missing BITNET_TOKENIZER service binding");
   }
-  const byteToChar = new Array(256);
-  const charToByte = new Map();
-  for (let i = 0; i < bs.length; i++) {
-    const ch = String.fromCharCode(cs[i]);
-    byteToChar[bs[i]] = ch;
-    charToByte.set(ch, bs[i]);
-  }
-  const enc = new TextEncoder();
-  const dec = new TextDecoder("utf-8", { fatal: false });
+  return env.BITNET_TOKENIZER;
+}
 
-  function encodeGreedy(text) {
-    const bytes = enc.encode(text);
-    let mapped = "";
-    for (let i = 0; i < bytes.length; i++) mapped += byteToChar[bytes[i]];
-    const ids = [];
-    let i = 0;
-    while (i < mapped.length) {
-      let bestLen = 0, bestId = -1;
-      const maxL = Math.min(32, mapped.length - i);
-      for (let l = maxL; l >= 1; l--) {
-        const id = tokToId.get(mapped.slice(i, i + l));
-        if (id !== undefined) { bestLen = l; bestId = id; break; }
-      }
-      if (bestId >= 0) { ids.push(bestId); i += bestLen; }
-      else i++;
-    }
-    return ids;
-  }
+export async function warmTokenizer(env) {
+  const res = await getTokenizerService(env).fetch("https://bitnet-tokenizer/warm", { method: "POST" });
+  const data = await res.json();
+  if (!res.ok || !data.ok) throw new Error(data.error || `Tokenizer warm failed (${res.status})`);
+  return data;
+}
 
-  function decodeIds(ids) {
-    let s = "";
-    for (const id of ids) {
-      const raw = data.tokens[id] ?? "";
-      if (raw.startsWith("<|") && raw.endsWith("|>")) { s += raw; continue; }
-      const bytes = [];
-      for (const ch of raw) {
-        const b = charToByte.get(ch);
-        if (b !== undefined) bytes.push(b);
-      }
-      s += dec.decode(new Uint8Array(bytes));
-    }
-    return s;
+export async function encodeViaTokenizer(env, prompt, rawPrompt = false) {
+  const res = await getTokenizerService(env).fetch("https://bitnet-tokenizer/encode", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ prompt, rawPrompt }),
+  });
+  const data = await res.json();
+  if (!res.ok || !data.ok) {
+    if (res.status === 400) throw new RangeError(data.error || "Invalid prompt");
+    throw new Error(data.error || `Tokenizer encode failed (${res.status})`);
   }
+  return data;
+}
 
-  cachedTok = { bosId: data.bos_id, eosId: data.eos_id, tokens: data.tokens, encodeGreedy, decodeIds };
-  return cachedTok;
+export async function decodeViaTokenizer(env, ids) {
+  const res = await getTokenizerService(env).fetch("https://bitnet-tokenizer/decode", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ ids }),
+  });
+  const data = await res.json();
+  if (!res.ok || !data.ok) throw new Error(data.error || `Tokenizer decode failed (${res.status})`);
+  return data.text;
 }
 
 function getTrunks(env) {
@@ -234,7 +205,7 @@ export async function warmBitNetSpine(env) {
   const trunks = getTrunks(env);
   const heads = getHeads(env);
   const [tok, ...results] = await Promise.all([
-    getTokenizer(env),
+    warmTokenizer(env),
     ...trunks.map((d) => d.fetch("https://do/warm", { method: "POST" }).then((r) => r.json())),
     ...heads.map((d) => d.fetch("https://do/warm", { method: "POST" }).then((r) => r.json())),
   ]);
@@ -244,7 +215,7 @@ export async function warmBitNetSpine(env) {
     do_count: 7,
     trunks: results.slice(0, 5),
     heads: results.slice(5),
-    vocab: tok.tokens.length,
+    vocab: tok.vocab,
     wall_ms: Date.now() - t0,
   };
 }
@@ -354,9 +325,7 @@ export async function generateBitNetSpine(env, {
 } = {}) {
   const safeMaxTokens = parseBitNetMaxTokens(maxTokens);
   validateBitNetPrompt(prompt);
-  const tok = await getTokenizer(env);
-  const formatted = rawPrompt ? prompt : `User: ${prompt}`;
-  const promptIds = [tok.bosId, ...tok.encodeGreedy(formatted), tok.eosId, ...tok.encodeGreedy("Assistant: ")];
+  const { ids: promptIds, eos_id: eosId } = await encodeViaTokenizer(env, prompt, rawPrompt);
   validateBitNetTokenBudget(promptIds.length, safeMaxTokens);
   maxTokens = safeMaxTokens;
 
@@ -424,7 +393,7 @@ export async function generateBitNetSpine(env, {
   const tDec0 = Date.now();
   while (genIds.length < maxTokens) {
     await maybeRenew();
-    if (best.id === tok.eosId || pos >= MAX_SEQ) break;
+    if (best.id === eosId || pos >= MAX_SEQ) break;
     const remBudget = Math.min(maxTokens - genIds.length, MAX_SEQ - pos);
     const maxDraft = speculate ? Math.min(Math.max(1, specK - 1), remBudget - 1) : 0;
     const drafts = maxDraft > 0 ? lookupDraftTokens(history, maxDraft) : [];
@@ -480,7 +449,7 @@ export async function generateBitNetSpine(env, {
           matched++;
           specAccepted++;
           pos++;
-          if (best.id === tok.eosId || genIds.length >= maxTokens) break;
+          if (best.id === eosId || genIds.length >= maxTokens) break;
         } else {
           // First mismatch: emit true greedy token verified[i], rewind pos so next step overwrites rejected KV slots!
           genIds.push(verified[i].id);
@@ -491,7 +460,7 @@ export async function generateBitNetSpine(env, {
           break;
         }
       }
-      if (matched === drafts.length && best.id !== tok.eosId && genIds.length < maxTokens && pos < MAX_SEQ) {
+      if (matched === drafts.length && best.id !== eosId && genIds.length < maxTokens && pos < MAX_SEQ) {
         // All drafts matched! Also collect the free bonus token verified[drafts.length]!
         const bonus = verified[drafts.length];
         genIds.push(bonus.id);
@@ -546,7 +515,7 @@ export async function generateBitNetSpine(env, {
     tokens_per_pass: +(decodeSteps / Math.max(1, specPasses)).toFixed(2),
     prompt_tokens: promptIds.length,
     generated_ids: genIds,
-    text: tok.decodeIds(genIds),
+    text: await decodeViaTokenizer(env, genIds),
     prefill_ms: prefillMs,
     decode_ms: decodeMs,
     decode_tokens: genIds.length,

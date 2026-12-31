@@ -194,6 +194,9 @@
       ]
     }
   ],
+  "services": [
+    { "binding": "BITNET_TOKENIZER", "service": "lobe-bitnet-tokenizer" }
+  ],
   "ai": {
     "binding": "AI"
   }
