@@ -9,6 +9,7 @@ import {
   parseBitNetMaxTokens,
   validateBitNetPrompt,
   validateBitNetTokenBudget,
+  checkBitNetAuth,
 } from "../src/bitnet_client.mjs";
 
 test("BitNet hardening input/token limits and error types", () => {
@@ -31,4 +32,14 @@ test("BitNet hardening input/token limits and error types", () => {
 
   validateBitNetTokenBudget(MAX_SEQ - 16, 16);
   assert.throws(() => validateBitNetTokenBudget(MAX_SEQ - 15, 16), RangeError);
+});
+
+test("checkBitNetAuth fails closed when BITNET_API_TOKEN is unset and rejects missing/wrong Bearer tokens", () => {
+  const reqNoAuth = new Request("https://lobe.customer0.dev/v1/bitnet/generate", { method: "POST" });
+  const reqWrong = new Request("https://lobe.customer0.dev/v1/bitnet/generate", { method: "POST", headers: { authorization: "Bearer nope" } });
+  const reqGood = new Request("https://lobe.customer0.dev/v1/bitnet/generate", { method: "POST", headers: { authorization: "Bearer live-secret" } });
+  assert.equal(checkBitNetAuth(reqGood, {})?.status, 503);
+  assert.equal(checkBitNetAuth(reqNoAuth, { BITNET_API_TOKEN: "live-secret" })?.status, 401);
+  assert.equal(checkBitNetAuth(reqWrong, { BITNET_API_TOKEN: "live-secret" })?.status, 401);
+  assert.equal(checkBitNetAuth(reqGood, { BITNET_API_TOKEN: "live-secret" }), null);
 });

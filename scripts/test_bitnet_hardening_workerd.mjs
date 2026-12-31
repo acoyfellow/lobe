@@ -97,7 +97,7 @@ import {
 } from "./spine_bitnet.mjs";
 import {
   warmBitNetSpine, statusBitNetSpine, generateBitNetSpine,
-  acquireSpineLease, BitNetBusyError, BitNetLeaseError, FIXED_BITNET_SESSION,
+  acquireSpineLease, checkBitNetAuth, BitNetBusyError, BitNetLeaseError, FIXED_BITNET_SESSION,
 } from "./bitnet_client.mjs";
 
 function wrapShards(env) {
@@ -151,9 +151,13 @@ export default {
       return Response.json(await statusBitNetSpine(wenv));
     }
     if (url.pathname === "/v1/bitnet/warm" && request.method === "POST") {
+      const authErr = checkBitNetAuth(request, wenv);
+      if (authErr) return Response.json({ ok: false, error: authErr.error }, { status: authErr.status });
       return Response.json(await warmBitNetSpine(wenv));
     }
     if (url.pathname === "/v1/bitnet/generate" && request.method === "POST") {
+      const authErr = checkBitNetAuth(request, wenv);
+      if (authErr) return Response.json({ ok: false, error: authErr.error }, { status: authErr.status });
       const body = await request.json().catch(() => ({}));
       try {
         return Response.json(await generateBitNetSpine(wenv, {
@@ -321,6 +325,7 @@ const workerMain :Workerd.Worker = (
   ],
   durableObjectStorage = (inMemory = void),
   bindings = [
+    (name = "BITNET_API_TOKEN", text = "test-secret"),
     (name = "SHARD_ORIGIN", service = "shardOrigin"),
     (name = "BITNET_TRUNK_0", durableObjectNamespace = "BitNetTrunk0DO"),
     (name = "BITNET_TRUNK_1", durableObjectNamespace = "BitNetTrunk1DO"),
@@ -343,7 +348,11 @@ for (let i = 0; i < 40; i++) {
 }
 
 try {
-  const JSON_H = { "content-type": "application/json" };
+  const JSON_H = { "content-type": "application/json", authorization: "Bearer test-secret" };
+  const noTok = await fetch(`http://127.0.0.1:${port}/v1/bitnet/generate`, { method: "POST", body: "{}" });
+  const wrongTok = await fetch(`http://127.0.0.1:${port}/v1/bitnet/warm`, { method: "POST", headers: { authorization: "Bearer bad" } });
+  assert.equal(noTok.status, 401);
+  assert.equal(wrongTok.status, 401);
 
   // 1. 5 parallel cold loads -> load_count = 1 everywhere
   const warm5 = await Promise.all([0, 1, 2, 3, 4].map((i) =>
@@ -415,6 +424,7 @@ try {
 
   console.log(JSON.stringify({
     ok: true,
+    auth_401: { missing_token: noTok.status, wrong_token: wrongTok.status },
     cold_loads_5_parallel: { trunks: status.trunks.map((t) => t.load_count), heads: status.heads.map((h) => h.load_count) },
     input_400: { bad_maxTokens: badMax.status, over_6144_chars: badChars.status, over_token_budget: badToks.status },
     overlapping_generations: { winner: winner.status, matches_solo: true, loser: loser.status, retry_after: loser.retryAfter },

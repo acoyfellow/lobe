@@ -1,4 +1,4 @@
-import { warmBitNetSpine, statusBitNetSpine, generateBitNetSpine, BitNetBusyError, BitNetLeaseError } from "./bitnet_client.mjs";
+import { warmBitNetSpine, statusBitNetSpine, generateBitNetSpine, checkBitNetAuth, BitNetBusyError, BitNetLeaseError } from "./bitnet_client.mjs";
 import { LOBE_GUARD_MJS, WORKER_MIDDLEWARE_JS } from "./lobe_guard_bundle.mjs";
 import { SKILL_MD } from "./skill.mjs";
 import { inspectLobeBinary, sha256Hex, DEFAULT_SPINE, DEFAULT_SPINE_HASH } from "./lobe.mjs";
@@ -1151,6 +1151,8 @@ export async function handleFetch(request, env, { getCoord, getPager = null }) {
       return Response.json(await statusBitNetSpine(env), { headers: cors });
     }
     if (url.pathname === "/v1/bitnet/warm" && request.method === "POST") {
+      const authErr = checkBitNetAuth(request, env);
+      if (authErr) return Response.json({ ok: false, error: authErr.error }, { status: authErr.status, headers: cors });
       return Response.json(await warmBitNetSpine(env), { headers: cors });
     }
     if ((url.pathname === "/v1/bitnet/generate" || url.pathname === "/v1/bitnet/warm") && request.method === "GET") {
@@ -1162,10 +1164,12 @@ export async function handleFetch(request, env, { getCoord, getPager = null }) {
         topology: "7 Durable Objects (5 TL1 Trunk DOs @ 2048-ctx INT8 KV + 2 INT4 SIMD Head DOs)",
         status_url: "https://lobe.customer0.dev/v1/bitnet/status",
         ui_url: "https://lobe.customer0.dev/",
-        example: { curl: "curl -sS -X POST https://lobe.customer0.dev/v1/bitnet/generate -H 'content-type: application/json' -d '{\"prompt\":\"What is the capital of France? Answer in one short sentence.\",\"maxTokens\":16,\"speculate\":true,\"specK\":4}'" },
+        example: { curl: "curl -sS -X POST https://lobe.customer0.dev/v1/bitnet/generate -H 'authorization: Bearer <BITNET_API_TOKEN>' -H 'content-type: application/json' -d '{\"prompt\":\"What is the capital of France? Answer in one short sentence.\",\"maxTokens\":16,\"speculate\":true,\"specK\":4}'" },
       }, { headers: cors });
     }
     if (url.pathname === "/v1/bitnet/generate" && request.method === "POST") {
+      const authErr = checkBitNetAuth(request, env);
+      if (authErr) return Response.json({ ok: false, error: authErr.error }, { status: authErr.status, headers: cors });
       const body = await request.json().catch(() => ({}));
       try {
         return Response.json(await generateBitNetSpine(env, {

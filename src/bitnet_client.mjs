@@ -7,6 +7,31 @@ function r2Prefix(shardName) { return "swarm/bitnet-2b4t/" + shardName; }
 
 // --- Tokenizer & Coordinator Helpers (runs inside Router Worker — 0 extra Coord DO needed!) ---
 
+function timingSafeEqualStr(a, b) {
+  const enc = new TextEncoder();
+  const ab = enc.encode(a);
+  const bb = enc.encode(b);
+  const maxLen = Math.max(ab.length, bb.length);
+  let diff = ab.length ^ bb.length;
+  for (let i = 0; i < maxLen; i++) diff |= (ab[i] ?? 0) ^ (bb[i] ?? 0);
+  return diff === 0;
+}
+
+export function checkBitNetAuth(request, env) {
+  const expected = env?.BITNET_API_TOKEN;
+  if (typeof expected !== "string" || expected.length === 0) {
+    return { status: 503, error: "BitNet API token not configured" };
+  }
+  const auth = request.headers.get("authorization") || "";
+  if (!auth.startsWith("Bearer ")) {
+    return { status: 401, error: "Missing Bearer token" };
+  }
+  if (!timingSafeEqualStr(auth.slice(7), expected)) {
+    return { status: 401, error: "Invalid Bearer token" };
+  }
+  return null;
+}
+
 export class BitNetBusyError extends Error {
   constructor(message, retryAfterSec = 1) {
     super(message);
